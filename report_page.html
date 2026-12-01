@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fleet report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.0/echarts.min.js"></script>
+<style id="theme-css">
+:root{
+  --bg:#eef1f6; --card:#ffffff; --ink:#101828; --ink-2:#475467; --ink-3:#98a2b3; --line:#e4e7ec;
+  --brand:#13233a; --blue:#4472C4; --green:#9BBB59; --cyan:#00B0F0; --focus:#2563eb;
+  --radius:14px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.10);
+  --font:"Nunito Sans","Segoe UI",-apple-system,Roboto,Arial,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:10px 28px;
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;box-shadow:0 2px 8px rgba(16,24,40,.18)}
+.brandmark{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:.2px;margin-right:4px}
+.brandmark .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#4472C4,#00B0F0);
+  display:grid;place-items:center}
+.brandmark .logo svg{width:18px;height:18px}
+.tabs{display:inline-flex;background:rgba(255,255,255,.08);border-radius:9px;padding:3px;gap:2px}
+.tabs a{color:rgba(255,255,255,.8);text-decoration:none;padding:5px 14px;border-radius:7px;font-size:13.5px;font-weight:600}
+.tabs a[aria-current=page]{background:#fff;color:var(--brand)}
+.topbar label{display:flex;align-items:center;gap:7px;font-size:13px;color:rgba(255,255,255,.72)}
+.topbar select,.topbar input{background:#fff;color:var(--ink);border:0;border-radius:8px;padding:6px 9px;font-size:13.5px}
+.seg{display:inline-flex;background:rgba(255,255,255,.08);border-radius:9px;padding:3px;gap:2px}
+.seg button{background:transparent;color:rgba(255,255,255,.8);border:0;padding:5px 12px;border-radius:7px;cursor:pointer;font-size:13px;font-weight:600}
+.seg button[aria-pressed=true]{background:#fff;color:var(--brand)}
+.btn{background:#fff;color:var(--brand);border:0;border-radius:8px;padding:7px 13px;font-weight:700;cursor:pointer;font-size:13px}
+.btn.ghost{background:transparent;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.btn:disabled{opacity:.6;cursor:wait}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:13px;color:rgba(255,255,255,.72)}
+.topbar .who{color:#fff;font-weight:600}
+
+/* page */
+.wrap{max-width:1680px;margin:0 auto;padding:22px 28px 40px}
+.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px;margin:2px 2px 16px}
+.page-head h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.2px}
+.page-head .sub{color:var(--ink-2);font-size:14px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px 24px;margin-bottom:18px}
+.notice{background:#fff;border-radius:12px;box-shadow:var(--shadow);border-left:5px solid #d92d20;padding:12px 16px;margin-bottom:16px;font-size:14px}
+.notice.info{border-left-color:var(--blue)}
+.notice b{display:block;margin-bottom:2px}
+.notice ul{margin:6px 0 0;padding-left:18px}
+
+/* KPI cards */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+.kpi{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;display:flex;gap:14px;align-items:center}
+.kpi .ic{flex:none;width:42px;height:42px;border-radius:11px;display:grid;place-items:center}
+.kpi .ic svg{width:21px;height:21px}
+.kpi>div:last-child{min-width:0}
+.kpi .v{font-size:clamp(18px,1.55vw,23px);font-weight:800;line-height:1.15;white-space:nowrap}
+.kpi .v small{font-size:13px;font-weight:600;color:var(--ink-2);margin-left:3px}
+.kpi .l{font-size:13px;color:var(--ink-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic.blue{background:#e8effa;color:#2f5ea8}.ic.green{background:#eef5e3;color:#5d7f2b}.ic.cyan{background:#e0f5fd;color:#0284c7}
+.ic.amber{background:#fef3e2;color:#b54708}.ic.red{background:#fde8e7;color:#b42318}.ic.violet{background:#f1ecfc;color:#6941c6}
+.kpi-note{color:var(--ink-3);font-size:12.5px;margin:-8px 2px 18px}
+
+/* report sections */
+.sec-head h2{margin:0 0 6px;font-size:20px;font-weight:800}
+.sec-head p{margin:0 0 8px;color:var(--ink-2)}
+.sec-head ul{margin:0 0 14px;padding-left:22px;color:var(--ink-2);font-size:14px}
+.sec-head li{margin:3px 0}
+.fleetpick{display:flex;align-items:center;gap:12px;font-weight:700;color:var(--ink-2);font-size:14px}
+.fleetpick select{min-width:230px;border:2px solid var(--ink);border-radius:9px;padding:8px 12px;font-weight:700;color:var(--ink);background:#fff}
+.type-card h3{margin:0 0 4px;font-size:17px;font-weight:800}
+.type-card .desc{margin:0 0 12px;color:var(--ink-2);font-size:14px}
+.shifts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.shifts.one{grid-template-columns:minmax(0,1fr)}
+.shift-title{font-weight:700;color:var(--ink-2);font-size:14px;margin:6px 0 2px}
+.chart{width:100%;height:360px}
+.chart.tall{height:400px}
+.not-utilized{height:360px;border:1.5px dashed var(--line);border-radius:12px;display:grid;place-items:center;color:var(--ink-3);font-weight:700}
+.remark-list li{margin:6px 0}
+.rem-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.rem-head h2{margin:0}
+.rem-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:22px;align-items:start}
+@media (max-width:900px){.rem-grid{grid-template-columns:1fr}}
+.remark-desc li{margin:6px 0;color:var(--ink-2)}
+.empty{text-align:center;color:var(--ink-2);padding:34px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* dashboard grid */
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.grid3 .span2{grid-column:span 2}
+.grid3 .card{margin-bottom:0}
+.grid3+.grid3{margin-top:18px}
+.card h3.t{margin:0 0 2px;font-size:16px;font-weight:800}
+.card .st{margin:0 0 6px;color:var(--ink-3);font-size:12.5px}
+.filters{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+.filters label{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;color:var(--ink-2)}
+.filters select,.filters input{border:1.5px solid var(--line);border-radius:9px;padding:6px 10px;background:#fff;font-weight:600}
+.lseg{display:inline-flex;background:#f2f4f7;border-radius:9px;padding:3px;gap:2px}
+.lseg button{border:0;background:transparent;padding:5px 12px;border-radius:7px;cursor:pointer;font-size:13px;font-weight:700;color:var(--ink-2)}
+.lseg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.12)}
+.tablecard .head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
+.tablecard input[type=search]{border:1.5px solid var(--line);border-radius:9px;padding:7px 12px;min-width:240px}
+.tablecard .grow{flex:1}
+.btn.dark{background:var(--brand);color:#fff}
+.tablewrap{overflow:auto;max-height:540px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#f9fafb;font-weight:700;color:var(--ink-2);cursor:pointer;user-select:none}
+th.num,td.num{text-align:right}
+tbody tr:hover{background:#f9fafb}
+.pill{display:inline-block;padding:2px 9px;border-radius:20px;color:#fff;font-size:12px;font-weight:700}
+
+/* sign-in */
+.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:linear-gradient(180deg,var(--brand) 0 40%,var(--bg) 40%)}
+.login .box{background:#fff;border-radius:16px;width:100%;max-width:410px;padding:30px 30px 24px;box-shadow:0 12px 32px rgba(16,24,40,.16)}
+.login h1{margin:0 0 4px;font-size:23px;font-weight:800}
+.login .lead{margin:0 0 20px;color:var(--ink-2);font-size:14px}
+.login label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
+.login input{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;background:#fff}
+.login input.code{letter-spacing:10px;font-size:24px;text-align:center;font-weight:800}
+.login .primary{width:100%;margin-top:14px;background:var(--brand);color:#fff;border:0;border-radius:10px;padding:12px;font-weight:800;cursor:pointer}
+.login .primary:disabled{opacity:.6;cursor:wait}
+.login .links{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}
+.login .links button{background:none;border:0;color:var(--focus);cursor:pointer;padding:0;font-weight:600}
+.login .links button:disabled{color:var(--ink-3);cursor:default}
+.login .msg{margin-top:14px;font-size:13.5px;padding:9px 11px;border-radius:8px;display:none}
+.login .msg.err{display:block;background:#fde8e7;color:#912018}
+.login .msg.ok{display:block;background:#e8effa;color:#1e3a8a}
+.login .foot{margin-top:18px;color:var(--ink-3);font-size:12px;text-align:center}
+
+@media (max-width:1100px){.grid3{grid-template-columns:1fr}.grid3 .span2{grid-column:auto}}
+@media (max-width:640px){.shifts{grid-template-columns:1fr}}
+@media (max-width:700px){.wrap{padding:16px 12px}.topbar{padding:10px 12px}.card{padding:16px}}
+@media print{.topbar,.notice{display:none!important}.card{box-shadow:none;border:1px solid var(--line)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#sitepick,#refresh,#logout,.topbar .who,.brandmark{display:none!important}
+.topbar{position:sticky}
+</style>
+</head>
+<body>
+<div class="login" id="login" hidden>
+  <div class="box" role="main">
+    <h1>Fleet fuel dashboard</h1>
+    <p class="lead" id="lead">Enter your company domain (@company.com) to open the dashboard, or your full work e-mail to get a 6‑digit code.</p>
+    <form id="f-email" novalidate>
+      <label for="email">Company domain or e-mail</label>
+      <input id="email" type="text" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="@company.com or name@company.com" required>
+      <button class="primary" id="b-send" type="submit">Send code</button>
+    </form>
+    <form id="f-code" novalidate hidden>
+      <label for="code">6-digit code</label>
+      <input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" required>
+      <button class="primary" id="b-verify" type="submit">Sign in</button>
+      <div class="links"><button type="button" id="b-change">Use a different e-mail</button><button type="button" id="b-resend">Send a new code</button></div>
+    </form>
+    <div class="msg" id="lmsg" role="status" aria-live="polite"></div>
+    <p class="foot">Techscout Labs fleet monitoring</p>
+  </div>
+</div>
+
+
+<div id="app" hidden>
+  <header class="topbar" role="toolbar" aria-label="Report options">
+    <div class="brandmark"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></span>SoW Fleet</div>
+    <label id="sitepick" hidden>Site <select id="site"></select></label>
+    <div class="seg" id="kind" aria-label="Quick dates"><button data-k="daily" aria-pressed="true">Daily</button><button data-k="weekly">Weekly</button><button data-k="monthly">Monthly</button></div>
+    <label>Shift <select id="shift"><option value="">Both shifts</option><option value="D">Day shift</option><option value="N">Night shift</option></select></label>
+    <label>Start <input type="date" id="start"></label>
+    <label>End <input type="date" id="end"></label>
+    <button class="btn" id="download" type="button">Download report</button>
+    <label>CSV <select id="csvkind"><option value="fuel">Fuel consumption</option><option value="util">Utilization</option><option value="tips">Tips</option></select></label>
+    <button class="btn" id="csv" type="button">Download CSV</button>
+    <div class="right"><span id="updated"></span><button class="btn ghost" id="refresh" type="button">Refresh</button>
+    <span class="who" id="user"></span><button class="btn ghost" id="logout" type="button">Sign out</button></div>
+  </header>
+  <main class="wrap">
+    <div class="page-head"><h1 id="title">Fleet report</h1><div class="sub" id="sub"></div></div>
+    <div id="notice"></div>
+    <div id="report"></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const BLUE = "#4472C4", GREEN = "#9BBB59", CYAN = "#00B0F0";
+const FONT = "Nunito Sans, Segoe UI, Arial, sans-serif";
+const REMARK_COLOURS = {"sensor issue":"#d92d20","network issue":"#e0a100","ignition issue":"#e8590c","idling":"#2e86c1","tip sensor issue":"#7f56d9","negative consumption":"#667085"};
+const remarkHex = r => REMARK_COLOURS[r] || "#7f8c8d";
+const BOWSER = "DIESEL BOWSER";
+const fmtN = (v, d=0) => v == null || !isFinite(v) ? "–" : v.toLocaleString("en-GB", {minimumFractionDigits:d, maximumFractionDigits:d});
+const fmtD = iso => (iso || "").split("-").reverse().join("-");
+const r2 = v => v == null || !isFinite(v) ? null : Math.round(v * 100) / 100;
+const sum = (a, k) => a.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+const mean = (a, k) => { const v = a.map(r => r[k]).filter(x => x != null && isFinite(x)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+const groupBy = (rows, key) => { const m = new Map(); rows.forEach(r => { const k = key(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return m; };
+const isoAdd = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+async function post(url, body){
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  let d = {}; try{ d = await r.json(); }catch(e){}
+  return {ok:r.ok, d};
+}
+function saveFile(name, blob){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name.replace(/[\\/:*?"<>|]/g, "_");
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function kpiCard(icon, colour, value, unit, label){
+  return `<div class="kpi"><div class="ic ${colour}" aria-hidden="true">${icon}</div><div><div class="v">${value}${unit && value !== "–" ? `<small>${unit}</small>` : ""}</div><div class="l">${label}</div></div></div>`;
+}
+const ICON = {fuel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16"/><path d="M3 21h12"/><path d="M4 10h10"/><path d="M14 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>', fill:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>', burn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c2 4 6 6.5 6 11.5a6 6 0 0 1-12 0c0-3 1.6-5 3-6.5 0 3 1.5 4.5 3 4.5 0-4-1.5-6.5 0-9.5z"/></svg>', road:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 9 4"/><path d="M20 20 15 4"/><path d="M12 6v2"/><path d="M12 11v2"/><path d="M12 16v2"/></svg>', clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', gauge:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15a8 8 0 1 1 16 0"/><path d="M12 15l4-5"/><circle cx="12" cy="15" r="1"/></svg>', truck:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>', alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg>', trips:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>', bcm:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-10 4 6 3-4 5 8H3z"/></svg>'};
+function siteWhyNotice(d){
+  const why = Object.entries(d.waiting_why || {});
+  if (!why.length) return "";
+  return `<div class="notice info"><b>Sites not on the dashboard yet</b><ul>${why.map(([k, v]) => `<li><strong>${esc(k)}:</strong> ${esc(v)}</li>`).join("")}</ul></div>`;
+}
+
+// ---------------------------------------------------------------- the chart style (bar + lines, two axes)
+const axisLabelStyle = {color:"#98a2b3", fontSize:11};
+function comboOption({names, bar, lines = [], left, right, leftPct = false, title = "chart", rotate = true}){
+  const many = names.length > 12;
+  return {
+    animation: false,
+    textStyle: {fontFamily: FONT},
+    color: [BLUE, GREEN, CYAN],
+    legend: {top: 6, right: 46, icon: "rect", itemWidth: 12, itemHeight: 10, itemGap: 14,
+      textStyle: {color: "#344054", fontSize: 13}, data: [bar.name, ...lines.map(l => l.name)]},
+    toolbox: {top: 2, right: 8, itemSize: 15, iconStyle: {borderColor: "#98a2b3"},
+      feature: {saveAsImage: {title: "Download", name: title, pixelRatio: 2, backgroundColor: "#fff"}}},
+    tooltip: {trigger: "axis", axisPointer: {type: "shadow"}, valueFormatter: v => v == null ? "–" : fmtN(v, 2)},
+    grid: {left: 66, right: lines.length ? 64 : 24, top: 52, bottom: (rotate ? (many ? 96 : 76) : 36) + (names.length > 35 ? 22 : 0)},
+    xAxis: {type: "category", data: names, axisTick: {show: false}, axisLine: {lineStyle: {color: "#d0d5dd"}},
+      axisLabel: {color: "#667085", fontSize: many ? 10 : 11, rotate: rotate ? (many ? 50 : 35) : 0, interval: 0, hideOverlap: false}},
+    yAxis: [
+      {type: "value", name: left, nameLocation: "middle", nameRotate: 90, nameGap: 46,
+        nameTextStyle: {color: "#667085", fontSize: 12}, axisLabel: {...axisLabelStyle, formatter: leftPct ? "{value}%" : null},
+        splitLine: {lineStyle: {color: "#f0f2f5"}}},
+      {type: "value", name: right, nameLocation: "middle", nameRotate: 90, nameGap: 42, show: lines.length > 0,
+        nameTextStyle: {color: "#667085", fontSize: 12}, axisLabel: axisLabelStyle, splitLine: {show: false}}
+    ],
+    // more than 35 fleets: a zoom bar under the graph (drag it to see the rest)
+    dataZoom: names.length > 35 ? [{type: "slider", height: 16, bottom: 6, startValue: 0, endValue: 34, brushSelect: false,
+      borderColor: "#e4e7ec", fillerColor: "rgba(68,114,196,.15)", handleSize: "120%", showDetail: false},
+      {type: "inside", startValue: 0, endValue: 34}] : [],
+    series: [
+      {name: bar.name, type: "bar", data: bar.data, barMaxWidth: 42, itemStyle: {color: BLUE, borderRadius: [3, 3, 0, 0]}},
+      ...lines.map((l, i) => ({name: l.name, type: "line", yAxisIndex: 1, data: l.data, connectNulls: false,
+        itemStyle: {color: [GREEN, CYAN][i]}, lineStyle: {width: 2.5, color: [GREEN, CYAN][i]}, symbol: "circle", symbolSize: 6}))
+    ]
+  };
+}
+function donutOption(items, title){
+  return {
+    animation: false, textStyle: {fontFamily: FONT},
+    tooltip: {trigger: "item", valueFormatter: v => fmtN(v, 0)},
+    toolbox: {top: 0, right: 4, itemSize: 15, iconStyle: {borderColor: "#98a2b3"},
+      feature: {saveAsImage: {title: "Download", name: title, pixelRatio: 2, backgroundColor: "#fff"}}},
+    legend: {type: "scroll", bottom: 0, icon: "rect", itemWidth: 12, itemHeight: 10, textStyle: {color: "#344054"}},
+    series: [{type: "pie", radius: ["48%", "72%"], center: ["50%", "45%"], avoidLabelOverlap: true,
+      itemStyle: {borderColor: "#fff", borderWidth: 2}, label: {show: true, formatter: "{d}%", color: "#475467"},
+      data: items}]
+  };
+}
+function ganttOption(issues, days){
+  const fleets = [...new Set(issues.map(i => i.fleet))].sort().reverse();
+  const kinds = [...new Set(issues.map(i => i.remark))].sort();
+  const t0 = new Date(days[0] + "T00:00:00").getTime(), t1 = new Date(days.at(-1) + "T00:00:00").getTime() + 864e5;
+  return {
+    animation: false, textStyle: {fontFamily: FONT},
+    legend: {top: 6, right: 46, icon: "rect", itemWidth: 12, itemHeight: 10, data: kinds, textStyle: {color: "#344054"}},
+    toolbox: {top: 2, right: 8, itemSize: 15, iconStyle: {borderColor: "#98a2b3"},
+      feature: {saveAsImage: {title: "Download", name: "issues", pixelRatio: 2, backgroundColor: "#fff"}}},
+    tooltip: {formatter: p => `${esc(p.value[3])}<br>${esc(p.seriesName)}<br>${fmtD(p.value[4])} ${p.value[5] === "N" ? "Night" : "Day"} shift`},
+    grid: {left: 120, right: 30, top: 44, bottom: 36},
+    xAxis: days.length === 1
+      // one day: the two halves are the Day shift and the Night shift
+      ? {type: "time", min: t0, max: t1, interval: 432e5, splitLine: {show: true, lineStyle: {color: "#e4e7ec"}},
+         axisLine: {lineStyle: {color: "#d0d5dd"}}, axisLabel: {...axisLabelStyle, align: "left", padding: [0, 0, 0, 8],
+           formatter: v => v < t0 + 216e5 ? "Day shift" : v < t1 - 1 ? "Night shift" : ""}}
+      : {type: "time", min: t0, max: t1, minInterval: 864e5, splitLine: {show: true, lineStyle: {color: "#f0f2f5"}},
+         axisLine: {lineStyle: {color: "#d0d5dd"}}, axisLabel: {...axisLabelStyle, formatter: v => { const d = new Date(v); return `${String(d.getDate()).padStart(2,"0")}-${String(d.getMonth()+1).padStart(2,"0")}`; }}},
+    yAxis: {type: "category", data: fleets, axisTick: {show: false}, axisLine: {lineStyle: {color: "#d0d5dd"}},
+      axisLabel: {color: "#667085", fontSize: 11, interval: 0}, splitLine: {show: true, lineStyle: {color: "#f5f6f8"}}},
+    series: kinds.map(k => ({
+      name: k, type: "custom", itemStyle: {color: remarkHex(k)},
+      renderItem: (params, api) => {
+        const y = api.coord([0, api.value(0)])[1], a = api.coord([api.value(1), 0])[0], b = api.coord([api.value(2), 0])[0];
+        const h = api.size([0, 1])[1] * 0.6;
+        return {type: "rect", shape: {x: a, y: y - h / 2, width: Math.max(b - a - 1, 2), height: h, r: 2}, style: api.style()};
+      },
+      encode: {x: [1, 2], y: 0},
+      data: issues.filter(i => i.remark === k).map(i => {
+        const s = new Date(i.date + "T00:00:00").getTime() + (i.shift === "N" ? 432e5 : 0);
+        return [fleets.indexOf(i.fleet), s, s + 432e5, i.fleet, i.date, i.shift];
+      })
+    }))
+  };
+}
+
+
+// ---------------------------------------------------------------- inside Streamlit: the data comes with the page
+window.__DATA = /*__DATA__*/null;
+window.__ME = /*__ME__*/null;
+window.fetch = (orig => async (url, opts) => {
+  if (typeof url === "string" && url.startsWith("/api/me")) return {ok: true, status: 200, json: async () => window.__ME};
+  if (typeof url === "string" && url.startsWith("/api/data")) return {ok: true, status: 200, json: async () => window.__DATA};
+  return orig(url, opts);
+})(window.fetch.bind(window));
+post = async () => ({ok: true, d: {}});
+
+let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"gantt"};
+const CHARTS = [];
+
+// ---------------------------------------------------------------- data
+async function load(force){
+  $("refresh").disabled = true;
+  try{
+    let want = $("site").value; try{ if (!want) want = localStorage.getItem("site") || ""; }catch(e){}
+    const r = await fetch("/api/data?site=" + encodeURIComponent(want || "") + (force ? "&refresh=1" : ""));
+    if (r.status === 401){ showLogin(); return; }
+    DATA = await r.json(); DATA.tips ||= [];
+    $("updated").textContent = DATA.read_at ? "Sheets read " + DATA.read_at : "";
+    const changed = DATA.site !== state.site; state.site = DATA.site;
+    if (changed) state.tf = {};
+    setupSites(); setupDates(changed); render();
+  }catch(e){ $("notice").innerHTML = `<div class="notice"><b>The dashboard server is not running</b>Start it again with START_DASHBOARD.bat, then reload this page.</div>`; }
+  finally{ $("refresh").disabled = false; }
+}
+function setupSites(){
+  const sites = DATA.sites || [], sel = $("site"), cur = sel.value;
+  sel.innerHTML = sites.map(s => `<option value="${esc(s.key)}">${esc(s.name)}</option>`).join("");
+  $("sitepick").hidden = !(DATA.staff ? sites.length >= 1 : sites.length >= 2);
+  sel.value = DATA.site || cur;
+}
+const siteKey = () => DATA.site || ((DATA.sites || [])[0] || {}).key;
+const siteName = () => ((DATA.sites || []).find(s => s.key === siteKey()) || {}).name || siteKey() || "";
+const siteDates = () => [...new Set(DATA.fuel.filter(r => r.site === siteKey()).map(r => r.date))].sort();
+
+// Daily / Weekly / Monthly fill in Start and End; any Start-End can be picked by hand
+function preset(kind){
+  const ds = siteDates(); if (!ds.length){ $("start").value = $("end").value = ""; return; }
+  let end = $("end").value && $("end").value <= ds.at(-1) && $("end").value >= ds[0] ? $("end").value : ds.at(-1);
+  let start = end;
+  if (kind === "weekly") start = isoAdd(end, -6);
+  if (kind === "monthly"){ start = end.slice(0,8) + "01"; end = ds.filter(d => d.startsWith(end.slice(0,7))).at(-1) || end; }
+  $("start").value = start; $("end").value = end; state.kind = kind;
+  document.querySelectorAll("#kind button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === kind));
+}
+function setupDates(reset){
+  const ds = siteDates();
+  ["start","end"].forEach(id => { $(id).min = ds[0] || ""; $(id).max = ds.at(-1) || ""; });
+  if (reset || !$("end").value || !ds.includes($("end").value)){ $("end").value = ""; preset(state.kind || "daily"); }
+}
+function period(){ const s = $("start").value, e = $("end").value; return !s || !e ? [] : siteDates().filter(d => d >= s && d <= e); }
+const isDaily = () => !!$("start").value && $("start").value === $("end").value;
+
+// ---------------------------------------------------------------- rows (same filters as report_generator.py)
+const sortedTypes = rows => [...new Set(rows.map(r => r.type))].filter(Boolean).sort();
+const plural = t => `${t}s`;
+function perFleet(rows, fn){
+  return [...groupBy(rows, r => r.fleet)].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(([f, a]) => ({fleet: f, ...fn(a)}));
+}
+function rows(){
+  const site = siteKey(), days = new Set(period());
+  const sh = $("shift").value;
+  const inP = r => r.site === site && days.has(r.date);
+  const inS = r => inP(r) && (!sh || r.shift === sh);
+  const fuelAll = DATA.fuel.filter(inS), utilAll = DATA.util.filter(inP), tipsAll = DATA.tips.filter(inS);
+  const fuelH = fuelAll.filter(r => (r.hours || 0) >= 0.2);
+  return {fuelAll, utilAll, tipsAll, fuelH,
+    remarked: fuelH.filter(r => r.remark),
+    fuel: fuelH.filter(r => r.type !== BOWSER && !r.remark),
+    util: utilAll.filter(r => (r.util || 0) > 0),
+    tipsRem: tipsAll.filter(r => r.remark), tips: tipsAll.filter(r => !r.remark)};
+}
+
+// ---------------------------------------------------------------- charts
+let queue = [];
+function chartDiv(opt){ const id = "c" + Math.random().toString(36).slice(2, 9); queue.push({id, opt}); return `<div class="chart" id="${id}"></div>`; }
+const slug = t => `${siteName()} ${t}`.replace(/[^\w-]+/g, "_");
+const consOpt = (a, t) => comboOption({names: a.map(r => r.fleet), bar: {name: "Consumption (L)", data: a.map(r => r2(r.cons))},
+  lines: [{name: "km/l", data: a.map(r => r2(r.kmpl))}, {name: "l/hr", data: a.map(r => r2(r.lphr))}],
+  left: "Consumption (L)", right: "km/l & l/hr", title: slug("consumption " + t)});
+const utilOpt = (a, t) => comboOption({names: a.map(r => r.fleet), bar: {name: "Utilization (%)", data: a.map(r => r2(r.util))},
+  lines: [{name: "Engine hours", data: a.map(r => r2(r.hours))}], left: "Utilization (%)", right: "Engine hours", leftPct: true, title: slug("utilization " + t)});
+const tripsOpt = (a, t) => comboOption({names: a.map(r => r.fleet), bar: {name: "Trips", data: a.map(r => r2(r.trips))},
+  lines: [{name: "Trips per hour", data: a.map(r => r2(r.tph))}, {name: "Distance per trip", data: a.map(r => r2(r.dpt))}],
+  left: "Number of trips", right: "Trips/hr & km/trip", title: slug("trips " + t)});
+const bcmOpt = (a, t) => comboOption({names: a.map(r => r.fleet), bar: {name: "BCM", data: a.map(r => r2(r.bcm))},
+  lines: [{name: "BCM per hour", data: a.map(r => r2(r.bph))}, {name: "BCM per litre", data: a.map(r => r2(r.bpl))}],
+  left: "BCM", right: "BCM/hr & BCM/litre", title: slug("production " + t)});
+const tipsPer = a => perFleetTyped(a, g => ({trips: sum(g,"trips"), bcm: sum(g,"bcm"), tph: mean(g,"tph"), dpt: mean(g,"dpt"), bph: mean(g,"bph"), bpl: mean(g,"bpl")}));
+const consPer = a => perFleetTyped(a, g => ({cons: sum(g,"cons"), hours: sum(g,"hours"), dist: sum(g,"dist"), kmpl: mean(g,"kmpl"), lphr: mean(g,"lphr")}));
+
+// one card per fleet type; one day = Day / Night Shift side by side
+function typeCard(t, desc, a, opt, per){
+  let body;
+  const only = $("shift").value;
+  if (isDaily() && per !== "util"){
+    const both = [["D","Day Shift"],["N","Night Shift"]].filter(([sh]) => !only || sh === only);
+    body = `<div class="shifts${both.length === 1 ? " one" : ""}">` + both.map(([sh, name]) => {
+      const s = a.filter(r => r.shift === sh);
+      return `<div><div class="shift-title">${name}</div>${s.length ? chartDiv(opt(s, `${t} ${name}`)) : `<div class="not-utilized">Not utilized</div>`}</div>`;
+    }).join("") + `</div>`;
+  } else {
+    body = `<div class="shifts one"><div>${chartDiv(opt(per === "util" ? a : per(a), t))}</div></div>`;
+  }
+  return `<section class="card type-card"><h3>${esc(t)}</h3>${desc ? `<p class="desc">${desc}</p>` : ""}${body}</section>`;
+}
+// each section shows ONE graph: all fleets (default) or the fleet type picked in its dropdown;
+// a section starts on Fuel consumption's choice (Production on Trips') and can be changed on its own
+const SOURCE = {util: ["cons"], trips: ["cons"], cons: [], bcm: ["trips", "cons"]};
+function defaultType(key, types){
+  for (const src of SOURCE[key] || []) if (src in state.tf && (state.tf[src] === "" || types.includes(state.tf[src]))) return state.tf[src];
+  return "";
+}
+function chosen(key, types){
+  if (!(key in state.tf) || (state.tf[key] !== "" && !types.includes(state.tf[key]))) state.tf[key] = defaultType(key, types);
+  return state.tf[key];
+}
+// rows of the chosen type; "All fleets" keeps every type, ordered by type then fleet
+function ofChoice(key, rows){
+  const t = chosen(key, sortedTypes(rows));
+  const a = t ? rows.filter(r => r.type === t) : rows.slice();
+  if (!t) a.sort((x, y) => (x.type || "").localeCompare(y.type || "") || (x.fleet < y.fleet ? -1 : x.fleet > y.fleet ? 1 : 0));
+  return [t || "All fleets", a];
+}
+const perFleetTyped = (rows, fn) => { const p = perFleet(rows, fn), ty = {}; rows.forEach(r => ty[r.fleet] = r.type);
+  return p.sort((a, b) => (ty[a.fleet] || "").localeCompare(ty[b.fleet] || "") || (a.fleet < b.fleet ? -1 : 1)); };
+const forWhat = t => t === "All fleets" ? "all fleets" : esc(plural(t));
+const BODIES = {
+  cons: R => { const [t, a] = ofChoice("cons", R.fuel);
+    return a.length ? typeCard(t, `This graph shows the consumption and mileage for ${forWhat(t)}.`, a, consOpt, consPer)
+      : `<section class="card"><p class="empty">No fuel consumption without remarks in these days.</p></section>`; },
+  util: R => { const [t, a] = ofChoice("util", R.util);
+    return a.length ? typeCard(t, `This graph shows the utilization and engine hours for ${forWhat(t)}.`,
+      perFleetTyped(a, g => ({util: 100 * mean(g,"util"), hours: sum(g,"hours")})), utilOpt, "util")
+      : `<section class="card"><p class="empty">No fleet was utilized in these days.</p></section>`; },
+  trips: R => { const [t, a] = ofChoice("trips", R.tips);
+    return a.length ? typeCard(t, `This graph shows the trips of ${forWhat(t)}.`, a, tripsOpt, tipsPer)
+      : `<section class="card"><p class="empty">No trips without remarks in these days.</p></section>`; },
+  bcm: R => { const [t, a] = ofChoice("bcm", R.tips);
+    return a.length ? typeCard(t, `This graph shows the production of ${forWhat(t)}.`, a, bcmOpt, tipsPer)
+      : `<section class="card"><p class="empty">No production without remarks in these days.</p></section>`; },
+};
+const SECTION_TYPES = {trips: R => sortedTypes(R.tips), cons: R => sortedTypes(R.fuel), bcm: R => sortedTypes(R.tips), util: R => sortedTypes(R.util)};
+
+function sectionHead(key, n, title, text, left, right, R){
+  const types = SECTION_TYPES[key](R);
+  const cur = chosen(key, types);
+  return `<section class="card sec-head"><h2>${n}. ${title}</h2><p>${text}</p><ul><li>Left axis: ${left}</li><li>Right axis: ${right}</li><li>The charts are separated by the fleet type</li></ul>
+    <div class="fleetpick"><label for="tp-${key}">Fleet type</label><select id="tp-${key}" data-sec="${key}"><option value="">All fleets</option>${
+    types.map(t => `<option${t === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div></section><div id="body-${key}">${BODIES[key](R)}</div>`;
+}
+
+function kpis(R){
+  const eff = R.fuelH.filter(r => r.type !== BOWSER && !r.remark && (r.cons ?? -1) >= 0);
+  const ec = sum(eff, "cons"), eh = sum(eff, "hours");
+  const issues = new Set([...R.remarked, ...R.tipsRem].map(r => r.fleet)).size;
+  let h = kpiCard(ICON.fuel, "blue", fmtN(sum(R.fuelAll, "cons")), "L", "Fuel consumed")
+    + kpiCard(ICON.burn, "amber", fmtN(eh ? ec / eh : null, 2), "l/hr", "Average burn")
+    + kpiCard(ICON.gauge, "green", fmtN(R.util.length ? 100 * mean(R.util, "util") : null, 1), "%", "Utilization")
+    + kpiCard(ICON.truck, "violet", fmtN(new Set(R.fuelH.map(r => r.fleet)).size), "", "Active fleets")
+    + kpiCard(ICON.alert, "red", fmtN(issues), "", "Fleets with issues");
+  if (R.tipsAll.length) h += kpiCard(ICON.trips, "cyan", fmtN(sum(R.tipsAll, "trips")), "", "Total trips");
+  return `<div class="kpi-grid">${h}</div>`;
+}
+
+function remarks(R, n){
+  const issues = [...R.remarked, ...R.tipsRem];
+  let h = `<section class="card" id="remarks"><div class="sec-head rem-head"><h2>${n}. Remarks</h2>`;
+  if (!issues.length) return h + `</div><p>No fleet had an issue in ${isDaily() ? "this day" : "these days"}.</p></section>`;
+  const g = state.remView === "gantt";
+  h += `<div class="lseg" id="remview" role="group" aria-label="Show remarks as"><button type="button" data-v="gantt" aria-pressed="${g}">Gantt chart</button><button type="button" data-v="list" aria-pressed="${!g}">List</button></div></div>`;
+  h += `<p><strong>Note:</strong> Some fleets have sensor issues. Engineers are advised to check the following fleets. Their rows are left out of the charts above.</p>`;
+  const nf = new Set(issues.map(i => i.fleet)).size, id = "c" + Math.random().toString(36).slice(2, 9);
+  const pid = "c" + Math.random().toString(36).slice(2, 9);
+  queue.push({id, opt: ganttOption(issues, period())});
+  const pie = [...groupBy(issues, r => r.remark)].map(([k, a]) => ({name: k, value: a.length, itemStyle: {color: remarkHex(k)}})).sort((a, b) => b.value - a.value);
+  queue.push({id: pid, opt: donutOption(pie, `${siteName()} issues`)});
+  h += `<div class="rem-grid"><div class="rem-main"><div id="rem-gantt"${g ? "" : " hidden"}><div class="chart gantt" id="${id}" style="height:${Math.max(300, 80 + nf * 24)}px"></div></div>`;
+  const lis = [...groupBy(issues, r => r.remark)].sort((x, y) => x[0].localeCompare(y[0])).map(([rem, a]) => {
+    const c = [...groupBy(a, r => r.fleet)].sort((x, y) => x[0] < y[0] ? -1 : 1);
+    const names = isDaily() ? c.map(([f]) => f) : c.map(([f, gr]) => `${f} (${gr.length} shift${gr.length > 1 ? "s" : ""})`);
+    return `<li><span class="dot" style="background:${remarkHex(rem)}"></span>${esc(names.join(", "))} have <strong>${esc(rem)}</strong></li>`;
+  });
+  return h + `<ul class="remark-list" id="rem-list"${g ? " hidden" : ""}>${lis.join("")}</ul></div>
+    <div class="rem-pie"><div class="shift-title">Shifts with each remark</div><div class="chart" id="${pid}" style="height:320px"></div></div></div></section>`;
+}
+function build(){
+  queue = [];
+  if (!siteKey()) return `<section class="card"><p class="empty">No sites to show yet. Sites appear once their daily data has been written.</p></section>`;
+  if (!period().length) return `<section class="card"><p class="empty">No data between the Start and End dates.</p></section>`;
+  const R = rows(), tips = R.tipsAll.length > 0;
+  let h = kpis(R), n = 0;
+  h += sectionHead("cons", ++n, "Consumption Details", "Consumption and km per litre show the efficiency of the fleet.", "Consumption in liters", "Mileage in km/liter &amp; in liter/hour", R);
+  h += sectionHead("util", ++n, "Utilization Details", "Utilization and engine hours indicate fleet usage.", "Utilization percentage", "Engine hours", R);
+  if (tips) h += sectionHead("trips", ++n, "Trips Details", "The number of trips and trips per hour are directly proportional, whereas trips per hour and distance per trip are inversely related.", "Number of trips", "Distance per trip &amp; Trips per hour", R);
+  if (tips) h += sectionHead("bcm", ++n, "Production Details", "BCM (output) is measured against engine hours and fuel consumption (inputs).", "Measure of BCM", "BCM per hour &amp; BCM per liter", R);
+  return h + remarks(R, ++n);
+}
+function drawQueue(){ for (const {id, opt} of queue){ const el = $(id); if (!el) continue; const c = echarts.init(el); c.setOption(opt); CHARTS.push(c); } queue = []; }
+function render(){
+  CHARTS.splice(0).forEach(c => c.dispose());
+  let note = "";
+  if (DATA.error) note = `<div class="notice"><b>The Google Sheets could not be read</b>${esc(DATA.error)}</div>`;
+  else note = siteWhyNotice(DATA);
+  $("notice").innerHTML = note;
+  const days = period();
+  $("title").textContent = siteName() ? `${siteName()} fleet report` : "Fleet report";
+  const shTxt = {D: " · Day shift", N: " · Night shift"}[$("shift").value] || "";
+  $("sub").textContent = (!days.length ? "" : isDaily() ? `Daily report · ${fmtD(days[0])}` :
+    `${fmtD($("start").value)} to ${fmtD($("end").value)} · ${days.length} day${days.length > 1 ? "s" : ""} with data`) + shTxt;
+  document.title = siteName() ? `${siteName()} fleet report` : "Fleet report";
+  $("report").innerHTML = build();
+  drawQueue();
+  const tipOpt = $("csvkind").querySelector('[value="tips"]');
+  tipOpt.hidden = !DATA.tips.some(r => r.site === siteKey());
+  if (tipOpt.hidden && $("csvkind").value === "tips") $("csvkind").value = "fuel";
+}
+// one section's Fleet type changed: redraw only that section's cards
+function redrawSection(key, R){
+  const body = $("body-" + key); if (!body) return;
+  for (let i = CHARTS.length - 1; i >= 0; i--) if (body.contains(CHARTS[i].getDom())){ CHARTS[i].dispose(); CHARTS.splice(i, 1); }
+  queue = []; body.innerHTML = BODIES[key](R); drawQueue();
+}
+// Fuel consumption (and Trips) set the same fleet type in the sections below;
+// Utilization / Production can still be changed on their own afterwards
+const LINKED = {cons: ["util", "trips", "bcm"], trips: ["bcm"]};   // Fuel consumption leads
+document.addEventListener("change", e => {
+  const key = e.target.dataset && e.target.dataset.sec; if (!key) return;
+  const R = rows(), v = e.target.value;
+  state.tf[key] = v; redrawSection(key, R);
+  for (const k of LINKED[key] || []){
+    const sel = $("tp-" + k);
+    if (!sel || (v !== "" && !SECTION_TYPES[k](R).includes(v)) || state.tf[k] === v) continue;
+    state.tf[k] = v; sel.value = v; redrawSection(k, R);
+  }
+});
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("#remview button"); if (!b) return;
+  state.remView = b.dataset.v;
+  document.querySelectorAll("#remview button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  $("rem-gantt").hidden = state.remView !== "gantt"; $("rem-list").hidden = state.remView !== "list";
+  CHARTS.forEach(c => { if ($("rem-gantt").contains(c.getDom())) c.resize(); });
+});
+
+// ---------------------------------------------------------------- downloads
+const tag = () => (isDaily() ? fmtD($("start").value) : `${fmtD($("start").value)} to ${fmtD($("end").value)}`)
+  + ({D: " day shift", N: " night shift"}[$("shift").value] || "");
+function downloadReport(){
+  const copy = $("report").cloneNode(true);
+  CHARTS.forEach(c => {
+    const dom = c.getDom(), el = copy.querySelector("#" + dom.id); if (!el) return;
+    const img = document.createElement("img");
+    img.src = c.getDataURL({type: "png", pixelRatio: 2, backgroundColor: "#fff", excludeComponents: ["toolbox"]});
+    img.style.cssText = `width:100%;max-width:${dom.clientWidth}px;height:auto;display:block`;
+    el.replaceWith(img);
+  });
+  copy.querySelectorAll("#remview").forEach(x => x.remove());
+  copy.querySelectorAll(".fleetpick").forEach(p => { const v = p.querySelector("select").value;
+    p.innerHTML = v ? `<strong>Fleet type:</strong>&nbsp;${esc(v)}` : ""; });
+  const css = $("theme-css").textContent;
+  const html = `<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&display=swap">\n<style>${css}</style>\n<title>${esc(siteName())} fleet report</title>\n</head>\n<body>\n<div class="wrap"><div class="page-head"><h1>${esc(siteName())} fleet report</h1><div class="sub">${esc(isDaily() ? "Daily report · " : "")}${esc(tag())}</div></div>${copy.innerHTML}</div>\n</body>\n</html>\n`;
+  saveFile(`${siteName()}_report ${tag()}.html`, new Blob([html], {type: "text/html"}));
+}
+function downloadCsv(){
+  const kind = $("csvkind").value, site = siteKey(), days = new Set(period());
+  const sh = $("shift").value;
+  const inP = r => r.site === site && days.has(r.date) && (!sh || r.shift == null || r.shift === sh), ok = () => true;   // all fleet types
+  let head, out;
+  if (kind === "util"){
+    head = ["Date","Fleet Code","Equ. Type","utlization %","Eng. Hours","Available Time"];
+    out = DATA.util.filter(r => inP(r) && ok("util", r)).map(r => [fmtD(r.date), r.fleet, r.type, r2(100 * (r.util || 0)), r.hours, r.avail]);
+  } else if (kind === "tips"){
+    head = ["Work Date","Shift","Fleet","Equ. Type","Total Trips","BCM","Eng. Hours","Distance","Fuel Consumed","tips per hour","distance per trip","BCM per hour","BCM per liter","remarks"];
+    out = DATA.tips.filter(r => inP(r) && ok("trips", r)).map(r => [fmtD(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.fleet, r.type, r.trips, r.bcm, r.hours, r.dist, r.fuel, r.tph, r.dpt, r.bph, r.bpl, r.remark]);
+  } else {
+    head = ["Date","Shift","Fleet Code","Equ. Type","Fuel at Start","Fuel Filled","Fuel at End","Consumption","Eng. Hours","Distance","km/l","l/hr","remarks"];
+    out = DATA.fuel.filter(r => inP(r) && ok("cons", r)).map(r => [fmtD(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.fleet, r.type, r.start, r.filled, r.end, r.cons, r.hours, r.dist, r.kmpl, r.lphr, r.remark]);
+  }
+  out.sort((a, b) => a[0].split("-").reverse().join("").localeCompare(b[0].split("-").reverse().join("")));
+  const q = v => v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  saveFile(`${siteName()} ${{fuel:"fuel consumption", util:"utilization", tips:"tips"}[kind]} ${tag()}.csv`,
+    new Blob(["\ufeff" + [head, ...out].map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv"}));
+}
+
+// ---------------------------------------------------------------- controls
+document.querySelectorAll("#kind button").forEach(b => b.onclick = () => { preset(b.dataset.k); render(); });
+["start","end"].forEach(id => $(id).onchange = () => {
+  if ($("start").value && $("end").value && $("start").value > $("end").value){ if (id === "start") $("end").value = $("start").value; else $("start").value = $("end").value; }
+  document.querySelectorAll("#kind button").forEach(b => b.setAttribute("aria-pressed", "false")); render();
+});
+$("site").onchange = () => { try{ localStorage.setItem("site", $("site").value); }catch(e){} load(false); };
+$("shift").onchange = render;
+$("refresh").onclick = () => load(true);
+$("download").onclick = downloadReport;
+$("csv").onclick = downloadCsv;
+window.addEventListener("resize", () => CHARTS.forEach(c => c.resize()));
+
+// ---------------------------------------------------------------- sign-in
+let resendTimer = null;
+function lmsg(text, ok){ const m = $("lmsg"); m.textContent = text || ""; m.className = "msg" + (text ? (ok ? " ok" : " err") : ""); }
+function showLogin(){
+  $("app").hidden = true; $("login").hidden = false;
+  $("f-email").hidden = false; $("f-code").hidden = true; lmsg("");
+  $("lead").textContent = "Enter your company domain (@company.com) to open the dashboard, or your full work e-mail to get a 6‑digit code.";
+  setSendLabel();
+  setTimeout(() => $("email").focus(), 50);
+}
+function showApp(me){
+  $("login").hidden = true; $("app").hidden = false;
+  $("user").textContent = me.user;
+  load(false);
+}
+function startResendCountdown(sec){
+  clearInterval(resendTimer);
+  const b = $("b-resend"); let left = sec;
+  const tick = () => { if (left <= 0){ b.disabled = false; b.textContent = "Send a new code"; clearInterval(resendTimer); return; }
+    b.disabled = true; b.textContent = `New code in ${left}s`; left--; };
+  tick(); resendTimer = setInterval(tick, 1000);
+}
+// "@somika.com" or "somika.com" = domain (opens straight away); "name@somika.com" = code by e-mail
+const isDomain = v => /^@?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v);
+const isEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+function setSendLabel(){
+  const v = $("email").value.trim().toLowerCase();
+  $("b-send").textContent = isDomain(v) ? "Open dashboard" : "Send code";
+}
+async function domainLogin(domain){
+  $("b-send").disabled = true; lmsg("");
+  try{
+    const {ok, d} = await post("/api/login/domain", {domain});
+    if (!ok){ lmsg(d.error || "This domain cannot open the dashboard."); return; }
+    showApp(d);
+  }catch(e){ lmsg("The dashboard server is not reachable."); }
+  finally{ $("b-send").disabled = false; }
+}
+async function sendCode(){
+  const email = $("email").value.trim().toLowerCase();
+  if (isDomain(email)){ domainLogin(email); return; }
+  if (!isEmail(email)){ lmsg("Enter your company domain like @company.com, or your full e-mail address."); $("email").focus(); return; }
+  $("b-send").disabled = true; lmsg("Sending the code…", true);
+  try{
+    const {ok, d} = await post("/api/login/start", {email});
+    if (!ok){ lmsg(d.error || "The code could not be sent."); return; }
+    $("f-email").hidden = true; $("f-code").hidden = false; $("code").value = "";
+    $("lead").textContent = "Check your e-mail inbox (and spam folder) for the code.";
+    lmsg(d.message, true); startResendCountdown(60); $("code").focus();
+  }catch(e){ lmsg("The dashboard server is not reachable."); }
+  finally{ $("b-send").disabled = false; }
+}
+$("f-email").onsubmit = e => { e.preventDefault(); sendCode(); };
+$("email").oninput = setSendLabel;
+$("b-resend").onclick = sendCode;
+$("b-change").onclick = () => { clearInterval(resendTimer); showLogin(); $("email").select(); };
+$("code").oninput = () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); if ($("code").value.length === 6) $("f-code").requestSubmit(); };
+$("f-code").onsubmit = async e => {
+  e.preventDefault();
+  const code = $("code").value, email = $("email").value.trim().toLowerCase();
+  if (code.length !== 6){ lmsg("Enter the 6 digits from the e-mail."); return; }
+  $("b-verify").disabled = true;
+  try{
+    const {ok, d} = await post("/api/login/verify", {email, code});
+    if (!ok){ lmsg(d.error || "Wrong code."); $("code").select(); return; }
+    clearInterval(resendTimer); showApp(d);
+  }catch(e){ lmsg("The dashboard server is not reachable."); }
+  finally{ $("b-verify").disabled = false; }
+};
+$("logout").onclick = async () => { await post("/api/logout", {}); DATA = {fuel:[], util:[], tips:[]}; $("report").innerHTML = ""; showLogin(); };
+
+(async () => {
+  try{ const r = await fetch("/api/me"); if (r.ok) showApp(await r.json()); else showLogin(); }
+  catch(e){ showLogin(); lmsg("The dashboard server is not reachable. Start it with START_DASHBOARD.bat."); }
+})();
+setInterval(() => { if (!$("app").hidden) load(false); }, 5 * 60 * 1000);
+</script>
+</body>
+</html>

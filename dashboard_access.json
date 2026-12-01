@@ -1,0 +1,63 @@
+{
+  "_help": [
+    "Who can sign in to the dashboard, and which sites they see.",
+    "staff: these domains (or single e-mails) see EVERY site.",
+    "sites: site folder name (as in config.py SITES) -> domains or single e-mails that see it.",
+    "  A domain is written without @ (somika.com). A single person is a full e-mail (name@gmail.com).",
+    "  Only these people get a sign-in code. Anyone else is told they have no access.",
+    "  A site shows on the dashboard once it has a Google Sheet with rows in it.",
+    "login: code_minutes = how long a code works; session_hours = how long a sign-in lasts.",
+    "mail: how the codes are sent. gmail = from the Google account signed in with LOGIN_GOOGLE.bat",
+    "  (no password). smtp = another mail server (fill smtp, password alone in smtp_password.txt).",
+    "  test = codes are NOT e-mailed, only shown in the dashboard window (for trying it out only).",
+    "domain_login: true = typing only the domain (@somika.com) opens the dashboard straight away, NO code.",
+    "  A full e-mail (name@somika.com) still gets a code by e-mail.",
+    "domain_login_except: domains that must always use a full e-mail + code (e.g. techscoutlabs.com).",
+    "  Note: with domain_login anyone who types a listed domain sees that domain's sites."
+  ],
+  "staff": [
+    "techscoutlabs.com"
+  ],
+  "sites": {
+    "Congo Investment": [
+      "mmrdrc.com"
+    ],
+    "MES": [
+      "messarl.com"
+    ],
+    "Lupoto(SMC)": [
+      "somika.com"
+    ],
+    "Somika 50k": [
+      "somika.com"
+    ],
+    "HEMM": [
+      "somika.com"
+    ],
+    "TSF Ponds": [
+      "somika.com"
+    ],
+    "KIMIN": [
+      "kisanfumining-drc.com"
+    ],
+    "MSL": [
+      "mansasugar.com"
+    ]
+  },
+  "domain_login": true,
+  "domain_login_except": [],
+  "login": {
+    "code_minutes": 10,
+    "max_tries": 5,
+    "codes_per_hour": 5,
+    "resend_seconds": 60,
+    "session_hours": 48
+  },
+  "mail": "gmail",
+  "from_name": "Fleet Dashboard",
+  "smtp": {
+    "host": "smtp.gmail.com",
+    "port": 587,
+    "user": ""
+  }
+}

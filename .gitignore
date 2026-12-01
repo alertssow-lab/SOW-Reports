@@ -1,0 +1,15 @@
+# NEVER put these in GitHub - they are passwords / Google logins
+gsheet_oauth_client.json
+gsheet_token.json
+gsheet_service_account.json
+gsheet_sites.json
+gsheet_sites_*.json
+sow_credentials.txt
+smtp_password.txt
+db_password.txt
+*.secret*
+client_secret*.json
+.streamlit/secrets.toml
+_old_google_account_*/
+_backup_*/
+__pycache__/
