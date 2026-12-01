@@ -141,7 +141,8 @@ def send_code_mail(to, code):
       <p style="margin:0;color:#475467;font-size:13px">It works once and expires in {CODE_MIN} minutes.</p></div></div>""", subtype="html")
     raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
     r = google_session().post("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", json={"raw": raw})
-    r.raise_for_status()
+    if r.status_code >= 400:
+        raise RuntimeError(f"Gmail {r.status_code}: {r.text[:300]}")
 
 
 # ------------------------------------------------------------------ sign-in codes (kept in the server's memory)
@@ -170,7 +171,7 @@ def start_code(email):
     except Exception as e:
         print("sending code failed:", e, flush=True)
         cs["codes"].pop(email, None)
-        return False, "The code could not be e-mailed. Please try again later."
+        return False, f"The code could not be e-mailed: {why_mail_failed(e)}."
     return True, f"We sent a 6-digit code to {email}. It works for {CODE_MIN} minutes."
 
 
@@ -201,6 +202,41 @@ def domain_ok(domain):
     if not allowed("@" + domain):
         return False, "This domain has no access to the dashboard. Ask Techscout Labs to add it."
     return True, "ok"
+
+
+def setup_problem():
+    """What is missing in Streamlit Secrets (never shows the secret values)."""
+    if DEMO_FILE:
+        return None
+    try:
+        sec = st.secrets
+        g, sh = sec.get("google", {}), sec.get("sheets", {})
+    except Exception as e:
+        print("SECRETS CHECK:", type(e).__name__, e, flush=True)
+        return "The Secrets box of this app is empty."
+    missing = [k for k in ("client_id", "client_secret", "refresh_token") if not g.get(k)]
+    if missing:
+        return "The [google] part of the Secrets is missing: " + ", ".join(missing) + "."
+    if not sh:
+        return "The [sheets] part of the Secrets is empty (no sheet ids)."
+    unknown = [k for k in sh if k not in ACCESS.get("sites", {})]
+    if unknown:
+        return ("These [sheets] names are not in dashboard_access.json: " + ", ".join(unknown)
+                + ". Use the site folder names, e.g. \"Lupoto(SMC)\", \"Somika 50k\".")
+    return None
+
+
+def why_mail_failed(e):
+    t = f"{type(e).__name__}: {e}"
+    if isinstance(e, KeyError) or "secrets" in t.lower():
+        return "the Google login is not in the app's Secrets"
+    if "invalid_grant" in t:
+        return "the Google login in Secrets has expired or was removed - make the Secrets text again after LOGIN_GOOGLE.bat"
+    if "has not been used" in t or "SERVICE_DISABLED" in t or "accessNotConfigured" in t:
+        return "the Gmail API is off in the Google Cloud project - turn it on"
+    if "insufficient" in t.lower() or "ACCESS_TOKEN_SCOPE_INSUFFICIENT" in t:
+        return "the Google login in Secrets cannot send e-mail - run LOGIN_GOOGLE.bat again, then remake the Secrets text"
+    return t[:200]
 
 
 # ------------------------------------------------------------------ pages
@@ -289,7 +325,14 @@ def report_page(user):
     components.html(html, height=1500, scrolling=True)
 
 
-if st.session_state.get("user"):
+problem = setup_problem()
+if problem:
+    st.markdown('<div class="sow-brand"><span>🚚</span>SoW Fleet</div>', unsafe_allow_html=True)
+    st.error("This dashboard is not connected to Google yet. " + problem)
+    st.info("Fix: on your PC run  py -3.14 make_streamlit_secrets.py \"<your SOW_Daily_Automation folder>\"  "
+            "(after LOGIN_GOOGLE.bat as alerts@), then in Streamlit: Manage app > Settings > Secrets, "
+            "paste the whole text, Save. The app restarts by itself.")
+elif st.session_state.get("user"):
     report_page(st.session_state.user)
 else:
     login_page()
