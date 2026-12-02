@@ -314,6 +314,7 @@ function ganttOption(issues, days){
   const longest = Math.max(7, ...kinds.map(k => k.length));
   const fleetW = Math.max(...fleets.map(f => f.length), 4) * 7.4 + 16;       // room for the fleet names
   const top = many ? 56 : 74, legW = 46 + longest * 8.6, legTop = many ? top + 104 : top + 6;   // below the slanted dates
+  const legRight = 14, gridRight = legW + legRight + 30;    // the legend sits outside the plot
   const ink = "#222", grid = {show: true, lineStyle: {color: "#cfcfcf", type: "dashed"}};
   const axisBase = {type: "time", min: t0, max: t1, interval: step, minInterval: step, maxInterval: step, splitLine: grid,
     axisLine: {lineStyle: {color: ink}}, axisTick: {show: true, lineStyle: {color: ink}}};
@@ -321,16 +322,16 @@ function ganttOption(issues, days){
   return {
     animation: false, textStyle: {fontFamily: "DejaVu Sans, Segoe UI, Arial, sans-serif", color: ink},
     title: {text: title, left: "center", top: 4, textStyle: {fontSize: 17, fontWeight: "normal", color: ink}},
-    legend: {orient: "vertical", right: 44, top: legTop, z: 10, icon: "rect", itemWidth: 34, itemHeight: 12,
+    legend: {orient: "vertical", right: legRight, top: legTop, z: 10, icon: "rect", itemWidth: 34, itemHeight: 12,
       backgroundColor: "rgba(255,255,255,0.92)", borderColor: "#cfcfcf", borderWidth: 1, borderRadius: 4,
       padding: [30, 12, 8, 12], textStyle: {fontSize: 15, color: ink}, data: kinds},
-    graphic: [{type: "text", z: 100, zlevel: 1, right: 44 + Math.round(legW / 2) - 32, top: legTop + 8,
+    graphic: [{type: "text", z: 100, zlevel: 1, right: legRight + Math.round(legW / 2) - 32, top: legTop + 8,
       style: {text: "Remarks", fontSize: 15, fill: ink, fontFamily: "DejaVu Sans, Segoe UI, Arial, sans-serif"}}],
     toolbox: {right: 6, bottom: 4, itemSize: 15, iconStyle: {borderColor: "#98a2b3"},
       feature: {saveAsImage: {title: "Download", name: "fleet issues", pixelRatio: 2, backgroundColor: "#fff"}}},
     tooltip: {formatter: p => `${esc(p.value[3])}<br>${esc(p.value[4])}<br>${iso(p.value[1])}` +
       (one ? ` ${shiftName(p.value[1])}` : (p.value[2] - p.value[1] > DAY ? ` to ${iso(p.value[2] - DAY)}` : ""))},
-    grid: {left: 40, right: 34, top, bottom: many ? 62 : 52, containLabel: true, show: true, borderColor: ink, borderWidth: 1},
+    grid: {left: 40, right: gridRight, top, bottom: many ? 62 : 52, containLabel: true, show: true, borderColor: ink, borderWidth: 1},
     xAxis: [
       {...axisBase, position: "bottom", name: "Date", nameLocation: "middle", nameGap: many ? 40 : 30, nameTextStyle: {fontSize: 14, color: ink},
         axisLabel: {color: ink, fontSize: many ? 12 : 13, rotate: many ? 60 : 0, hideOverlap: false, showMinLabel: true, showMaxLabel: false,
@@ -708,7 +709,7 @@ function loadJsZip(){
 }
 // the same combo charts FUEL_REPORT_COMMON / utlization_common put on the tabs (bars + lines,
 // second axis), placed where the macros place them, drawn by Excel from the rows
-async function addMacroCharts(buf, lastFuel, lastUtil){
+async function addMacroCharts(buf, lastFuel, lastUtil, hoursShown){
   await loadJsZip();
   const zip = await JSZip.loadAsync(buf);
   const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -730,8 +731,11 @@ async function addMacroCharts(buf, lastFuel, lastUtil){
     if (!/xmlns:r=/.test(sx.slice(0, 600))) sx = sx.replace("<worksheet ", `<worksheet xmlns:r="${REL}" `);
     const m = sx.match(/<legacyDrawing|<legacyDrawingHF|<picture|<oleObjects|<controls|<webPublishItems|<tableParts|<extLst|<\/worksheet>/);
     sx = sx.slice(0, m.index) + `<drawing r:id="rIdMacroChart${i}"/>` + sx.slice(m.index);
-    if (i === 1) sx = sx.replace(/<autoFilter ref="([^"]+)"\s*\/>/, '<autoFilter ref="$1"><filterColumn colId="9"><customFilters>' +
-      '<customFilter operator="lessThanOrEqual" val="0"/><customFilter operator="greaterThanOrEqual" val="0.2"/></customFilters></filterColumn></autoFilter>');
+    if (i === 1 && hoursShown){
+      // the Eng. Hours list in Excel's filter: every value of 0.2 or more ticked, 0 and the rest unticked
+      const vals = hoursShown.map(v => `<filter val="${v}"/>`).join("");
+      sx = sx.replace(/<autoFilter ref="([^"]+)"\s*\/>/, `<autoFilter ref="$1"><filterColumn colId="9"><filters>${vals}</filters></filterColumn></autoFilter>`);
+    }
     zip.file(`xl/worksheets/${sheet}.xml`, sx);
     ct = ct.replace("</Types>",
       `<Override PartName="/xl/drawings/drawing${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>` +
@@ -894,7 +898,7 @@ async function downloadExcel(){
         {formula: `IFERROR(K${n}/I${n},NA())`, result: r.kmpl ?? NA_},
         {formula: `IFERROR(I${n}/J${n},NA())`, result: r.lphr ?? NA_},
         r.remark || null]);
-      if ((r.hours || 0) > 0 && r.hours < 0.2) row.hidden = true;
+      if (!(r.hours >= 0.2)) row.hidden = true;           // unticked in the Eng. Hours filter
       if (typed){
         row.getCell(9).fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FFC6EFCE"}};
         row.getCell(9).note = `Report: ${r2(r.start + (r.filled || 0) - r.end)} L. Consumption taken as ${r2(r.cons)} L (corrected by the fuel graph check).`;
@@ -929,7 +933,8 @@ async function downloadExcel(){
       [10.6, 9.4, 14, 22, 9, 9, 10.3, 13.2, 14, 9.7, 8, 12, 12, 14, 12, 12, 14].forEach((w, i) => tp.getColumn(i + 1).width = w);
     }
     wb.eachSheet(ws => ws.eachRow(row => row.eachCell({includeEmpty: true}, c => { c.font = font; })));
-    const buf = await addMacroCharts(await wb.xlsx.writeBuffer(), fuel.length + 1, utilRows.length + 1);
+    const shown = [...new Set(fuel.filter(r => r.hours >= 0.2).map(r => String(r.hours)))];
+    const buf = await addMacroCharts(await wb.xlsx.writeBuffer(), fuel.length + 1, utilRows.length + 1, shown);
     const kind = tips.length ? "fuel-tips-utlization" : "fuel-utlization";
     const when = isDaily() ? fmtD($("start").value).replace(/^(\d\d)-(\d\d)-(\d\d)$/, "$1-$2-20$3") : `${fmtD($("start").value)} to ${fmtD($("end").value)}`;
     saveFile(`${site}${areaTag()} ${kind} ${when}.xlsx`, buf);
