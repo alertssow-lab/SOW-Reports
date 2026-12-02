@@ -279,6 +279,7 @@ function donutOption(items, title){
       data: items}]
   };
 }
+const twoShifts = () => DATA.fuel.some(r => r.site === siteKey() && r.shift === "N");
 function ganttOption(issues, days){
   // "Timeline of fleet issues" in the style of the weekly / monthly gantt pictures:
   // one thin bar per run of days with the same remark, dates on top and bottom,
@@ -288,8 +289,9 @@ function ganttOption(issues, days){
   const span = Math.round((t1 - t0) / DAY);
   const COL = {"sensor issue": "#e31a4f", "idling": "#f5d50c", "network issue": "#0a7cc1", "ignition issue": "#f47b20", "tip sensor issue": "#7f56d9"};
   const colour = k => COL[k] || "#7f8c8d";
-  const step = one ? DAY / 2 : DAY;                         // one day: Day / Night shift halves
-  const slot = i => new Date(i.date + "T00:00:00").getTime() + (one && i.shift === "N" ? DAY / 2 : 0);
+  const half = one && twoShifts();
+  const step = half ? DAY / 2 : DAY;                        // one day on a two-shift site: Day / Night halves
+  const slot = i => new Date(i.date + "T00:00:00").getTime() + (half && i.shift === "N" ? DAY / 2 : 0);
   // runs of consecutive slots per fleet + remark
   const runs = [];
   for (const [key, a] of groupBy(issues, i => i.fleet + "\u0000" + i.remark)){
@@ -330,15 +332,15 @@ function ganttOption(issues, days){
     toolbox: {right: 6, bottom: 4, itemSize: 15, iconStyle: {borderColor: "#98a2b3"},
       feature: {saveAsImage: {title: "Download", name: "fleet issues", pixelRatio: 2, backgroundColor: "#fff"}}},
     tooltip: {formatter: p => `${esc(p.value[3])}<br>${esc(p.value[4])}<br>${iso(p.value[1])}` +
-      (one ? ` ${shiftName(p.value[1])}` : (p.value[2] - p.value[1] > DAY ? ` to ${iso(p.value[2] - DAY)}` : ""))},
+      (half ? ` ${shiftName(p.value[1])}` : (p.value[2] - p.value[1] > DAY ? ` to ${iso(p.value[2] - DAY)}` : ""))},
     grid: {left: 40, right: gridRight, top, bottom: many ? 62 : 52, containLabel: true, show: true, borderColor: ink, borderWidth: 1},
     xAxis: [
       {...axisBase, position: "bottom", name: "Date", nameLocation: "middle", nameGap: many ? 40 : 30, nameTextStyle: {fontSize: 14, color: ink},
         axisLabel: {color: ink, fontSize: many ? 12 : 13, rotate: many ? 60 : 0, hideOverlap: false, showMinLabel: true, showMaxLabel: false,
-          formatter: v => v >= t1 ? "" : one ? shiftName(v) : many ? "-" + String(new Date(v).getDate()).padStart(2, "0") : iso(v)}},
+          formatter: v => v >= t1 ? "" : half ? shiftName(v) : many ? "-" + String(new Date(v).getDate()).padStart(2, "0") : iso(v)}},
       {...axisBase, position: "top", splitLine: {show: false},
         axisLabel: {color: ink, fontSize: many ? 12 : 13, rotate: many ? 60 : 0, hideOverlap: false, showMinLabel: true, showMaxLabel: false,
-          formatter: v => v >= t1 ? "" : one ? shiftName(v) : iso(v)}}
+          formatter: v => v >= t1 ? "" : half ? shiftName(v) : iso(v)}}
     ],
     yAxis: {type: "category", data: fleets, name: "Fleet Code", nameLocation: "middle", nameGap: fleetW, nameRotate: 90,
       nameTextStyle: {fontSize: 14, color: ink, padding: [0, 0, 0, 0]}, axisLine: {lineStyle: {color: ink}},
@@ -459,7 +461,7 @@ const consPer = a => perFleetTyped(a, g => ({cons: sum(g,"cons"), hours: sum(g,"
 function typeCard(t, desc, a, opt, per){
   let body;
   const only = $("shift").value;
-  if (isDaily() && per !== "util"){
+  if (isDaily() && per !== "util" && twoShifts()){
     const both = [["D","Day Shift"],["N","Night Shift"]].filter(([sh]) => !only || sh === only);
     body = `<div class="shifts${both.length === 1 ? " one" : ""}">` + both.map(([sh, name]) => {
       const s = a.filter(r => r.shift === sh);
@@ -573,6 +575,7 @@ function build(){
 function drawQueue(){ for (const {id, opt} of queue){ const el = $(id); if (!el) continue; const c = echarts.init(el); c.setOption(opt); CHARTS.push(c); } queue = []; }
 function render(){
   setupAreas();
+  { const one = !twoShifts(), lab = $("shift").closest("label"); lab.hidden = one; if (one) $("shift").value = ""; }
   CHARTS.splice(0).forEach(c => c.dispose());
   let note = "";
   if (DATA.error) note = `<div class="notice"><b>The Google Sheets could not be read</b>${esc(DATA.error)}</div>`;
@@ -801,10 +804,10 @@ function originalReportHtml(){
   const byFleet = a => a.slice().sort((x, y) => x.fleet < y.fleet ? -1 : x.fleet > y.fleet ? 1 : 0);
   const fuel = R.fuel.filter(notLMV), util = R.util.filter(notLMV), tips = R.tips;
   const types = a => [...new Set(a.map(r => r.type))].filter(Boolean).sort();
-  const shifts = [["D","Day Shift"],["N","Night Shift"]].filter(([s]) => !$("shift").value || s === $("shift").value);
+  const shifts = twoShifts() ? [["D","Day Shift"],["N","Night Shift"]].filter(([s]) => !$("shift").value || s === $("shift").value) : [["D", ""]];
   const daily = (a, opt) => shifts.map(([s, name]) => {
     const b = byFleet(a.filter(r => r.shift === s));
-    return `<p style="white-space: pre-line;">${name}</p>` + (b.length ? origImg(opt(b), b.length) : `<pre style="font-size: large;">Not utilized\n\n</pre>`);
+    return (name ? `<p style="white-space: pre-line;">${name}</p>` : "") + (b.length ? origImg(opt(b), b.length) : `<pre style="font-size: large;">Not utilized\n\n</pre>`);
   }).join("");
   const summed = (a, opt, fn) => { const p = perFleet(a, fn); return origImg(opt(p), p.length); };
   const consSum = g => ({cons: sum(g,"cons"), hours: sum(g,"hours"), dist: sum(g,"dist"), kmpl: mean(g,"kmpl"), lphr: mean(g,"lphr")});
