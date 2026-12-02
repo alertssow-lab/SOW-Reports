@@ -178,7 +178,7 @@ html,body{overflow:hidden}
     <label id="sitepick" hidden>Site <select id="site"></select></label>
     <div class="seg" id="kind" aria-label="Quick dates"><button data-k="daily" aria-pressed="true">Daily</button><button data-k="weekly">Weekly</button><button data-k="monthly">Monthly</button></div>
     <div class="tgroup">
-    <label id="l-area" hidden>Area <select id="area"></select></label>
+    <label id="l-area" hidden>Group <select id="area"></select></label>
     <label>Shift <select id="shift"><option value="">Both shifts</option><option value="D">Day shift</option><option value="N">Night shift</option></select></label>
     <label>Start <input type="date" id="start"></label>
     <label>End <input type="date" id="end"></label>
@@ -663,18 +663,34 @@ function downloadCsv(){
 // ================================================================ MSL: one site, separate reports per area
 // (AGRO / ADMIN / H&H Ops, from the "Area Of Operation Master" column)
 const AREA_SITES = ["MSL"];
-const normArea = v => String(v || "").trim();
+// MSL is one site but gets separate reports per group (from "Area Of Operation Master"):
+// each group = the area names it takes (matched without case; an area in no group is listed on its own)
+const AREA_GROUPS = {MSL: [
+  ["AGRO", ["agro"]],
+  ["ADMIN", ["admin", "sales", "store"]],
+  ["H&H Ops", ["h&h ops", "h & h ops", "h&h", "estate development", "estate"]]
+]};
+const normArea = v => String(v || "").trim().replace(/\s+/g, " ");
+function groupOf(area){
+  const a = normArea(area).toLowerCase(); if (!a) return "";
+  for (const [g, names] of (AREA_GROUPS[siteKey()] || [])) if (names.some(n => a === n || a.startsWith(n + " ") || a.startsWith(n))) return g;
+  return normArea(area);
+}
 const curArea = () => ($("area") && !$("l-area").hidden) ? $("area").value : "";
-const areaOk = r => { const a = curArea(); return !a || normArea(r.area).toLowerCase() === a.toLowerCase(); };
+const areaOk = r => { const a = curArea(); return !a || groupOf(r.area) === a; };
 function setupAreas(){
   const lab = $("l-area"), sel = $("area"); if (!lab) return;
   const site = siteKey();
-  const areas = AREA_SITES.includes(site) ? [...new Set([...DATA.fuel, ...DATA.util].filter(r => r.site === site)
-    .map(r => normArea(r.area)).filter(Boolean))].sort() : [];
+  const found = AREA_SITES.includes(site) ? [...new Set([...DATA.fuel, ...DATA.util].filter(r => r.site === site)
+    .map(r => groupOf(r.area)).filter(Boolean))] : [];
+  const order = (AREA_GROUPS[site] || []).map(g => g[0]);
+  found.sort((x, y) => ((order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99)) || x.localeCompare(y));
+  const LABEL = {"AGRO": "AGRO", "ADMIN": "ADMIN (Admin, Sales, Store)", "H&H Ops": "H&H Ops (H&H Ops, Estate Development)"};
+  const label = g => LABEL[g] || g;
   const cur = sel.value;
-  sel.innerHTML = `<option value="">All areas</option>` + areas.map(a => `<option>${esc(a)}</option>`).join("");
-  if (areas.includes(cur)) sel.value = cur;
-  lab.hidden = areas.length === 0;
+  sel.innerHTML = `<option value="">All groups</option>` + found.map(g => `<option value="${esc(g)}">${esc(label(g))}</option>`).join("");
+  if (found.includes(cur)) sel.value = cur;
+  lab.hidden = found.length === 0;
 }
 const areaTag = () => curArea() ? `-${curArea()}` : "";
 
@@ -714,6 +730,8 @@ async function addMacroCharts(buf, lastFuel, lastUtil){
     if (!/xmlns:r=/.test(sx.slice(0, 600))) sx = sx.replace("<worksheet ", `<worksheet xmlns:r="${REL}" `);
     const m = sx.match(/<legacyDrawing|<legacyDrawingHF|<picture|<oleObjects|<controls|<webPublishItems|<tableParts|<extLst|<\/worksheet>/);
     sx = sx.slice(0, m.index) + `<drawing r:id="rIdMacroChart${i}"/>` + sx.slice(m.index);
+    if (i === 1) sx = sx.replace(/<autoFilter ref="([^"]+)"\s*\/>/, '<autoFilter ref="$1"><filterColumn colId="9"><customFilters>' +
+      '<customFilter operator="lessThanOrEqual" val="0"/><customFilter operator="greaterThanOrEqual" val="0.2"/></customFilters></filterColumn></autoFilter>');
     zip.file(`xl/worksheets/${sheet}.xml`, sx);
     ct = ct.replace("</Types>",
       `<Override PartName="/xl/drawings/drawing${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>` +
@@ -876,6 +894,7 @@ async function downloadExcel(){
         {formula: `IFERROR(K${n}/I${n},NA())`, result: r.kmpl ?? NA_},
         {formula: `IFERROR(I${n}/J${n},NA())`, result: r.lphr ?? NA_},
         r.remark || null]);
+      if ((r.hours || 0) > 0 && r.hours < 0.2) row.hidden = true;
       if (typed){
         row.getCell(9).fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FFC6EFCE"}};
         row.getCell(9).note = `Report: ${r2(r.start + (r.filled || 0) - r.end)} L. Consumption taken as ${r2(r.cons)} L (corrected by the fuel graph check).`;

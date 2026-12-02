@@ -291,9 +291,32 @@ def read_pass(token):
         return None
 
 
+COOKIE = "sow_fleet_pass"
+
+
 def sign_in(who):
     st.session_state.user = who
+    st.session_state.pop("signed_out", None)
+    st.session_state.pop("cookie_cleared", None)
     st.query_params["s"] = make_pass(who)          # kept in the address: reload / bookmark stays signed in
+
+
+def _browser_cookie(value, max_age):
+    """Set (or with max_age 0, remove) the sign-in pass in this browser, so closing the tab
+    and opening the link again stays signed in until the pass expires (48 hours)."""
+    components.html(f"""<script>
+    try {{
+      const top = window.parent, secure = top.location.protocol === "https:" ? "; Secure" : "";
+      top.document.cookie = "{COOKIE}={value}; max-age={int(max_age)}; path=/; SameSite=Lax" + secure;
+    }} catch (e) {{}}
+    </script>""", height=0)
+
+
+def remember_in_browser(user):
+    token = st.query_params.get("s") or make_pass(user)
+    if st.session_state.get("remembered") != token:
+        _browser_cookie(token, SESSION_HOURS * 3600)
+        st.session_state.remembered = token
 
 
 # ------------------------------------------------------------------ pages
@@ -354,6 +377,7 @@ def report_page(user):
     top[0].markdown('<div class="sow-brand"><span>🚚</span>SoW Fleet</div>', unsafe_allow_html=True)
     if not mine:
         st.warning("No sites to show yet. Your sites appear once their daily data has been written.")
+        remember_in_browser(user)
         return
     pick = mine[0]
     if len(mine) > 1 or is_staff(user):
@@ -365,8 +389,9 @@ def report_page(user):
         site_data.clear()
     top[3].markdown(f"<div style='text-align:right;padding-top:8px;color:#475467'>{user}</div>", unsafe_allow_html=True)
     if top[4].button("Sign out", width="stretch"):
-        for k in ("user", "site", "pending"):
+        for k in ("user", "site", "pending", "remembered"):
             st.session_state.pop(k, None)
+        st.session_state.signed_out = True          # forget the pass in this browser too
         st.query_params.clear()
         st.rerun()
     try:
@@ -385,13 +410,23 @@ def report_page(user):
     est = 1700 + 900 * (2 + (2 if d["tips"] else 0))
     components.html(html, height=est, scrolling=False)
     watch_for_new_day(pick, max((r["date"] for r in d["fuel"]), default=""))
+    remember_in_browser(user)
 
 
-if not st.session_state.get("user") and st.query_params.get("s"):
-    _who = read_pass(st.query_params.get("s"))
+# signed in before? the pass in the address (reload / bookmark) or in this browser's
+# cookie (the tab was closed and the link opened again) - valid for 48 hours
+if not st.session_state.get("user") and not st.session_state.get("signed_out"):
+    _tok = st.query_params.get("s")
+    if not _tok:
+        try:
+            _tok = st.context.cookies.get(COOKIE)
+        except Exception:
+            _tok = None
+    _who = read_pass(_tok) if _tok else None
     if _who:
         st.session_state.user = _who
-    else:
+        st.query_params["s"] = _tok
+    elif st.query_params.get("s"):
         st.query_params.clear()                     # expired or changed: sign in again
 problem = setup_problem()
 if problem:
@@ -403,4 +438,7 @@ if problem:
 elif st.session_state.get("user"):
     report_page(st.session_state.user)
 else:
+    if st.session_state.get("signed_out") and not st.session_state.get("cookie_cleared"):
+        _browser_cookie("", 0)
+        st.session_state.cookie_cleared = True
     login_page()
