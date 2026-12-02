@@ -63,7 +63,7 @@ button,select,input{font:inherit;color:inherit}
 .kpi .l{font-size:13px;color:var(--ink-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ic.blue{background:#e8effa;color:#2f5ea8}.ic.green{background:#eef5e3;color:#5d7f2b}.ic.cyan{background:#e0f5fd;color:#0284c7}
 .ic.amber{background:#fef3e2;color:#b54708}.ic.red{background:#fde8e7;color:#b42318}.ic.violet{background:#f1ecfc;color:#6941c6}
-.kpi-note{color:var(--ink-3);font-size:12.5px;margin:-8px 2px 18px}
+.kpi-note{color:var(--ink-2);font-size:13px;margin:-6px 2px 16px}
 
 /* report sections */
 .sec-head h2{margin:0 0 6px;font-size:20px;font-weight:800}
@@ -459,18 +459,26 @@ function sectionHead(key, n, title, text, left, right, R){
     types.map(t => `<option${t === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div></section><div id="body-${key}">${BODIES[key](R)}</div>`;
 }
 
+// the KPI cards follow the Fleet type dropdowns: "All fleets" = totals, one type = that type only
+// (fuel figures follow Fuel consumption, utilization follows Utilization, trips follow Trips)
 function kpis(R){
-  const eff = R.fuelH.filter(r => r.type !== BOWSER && !r.remark && (r.cons ?? -1) >= 0);
+  const tf = state.tf || {}, ofT = (k, rows) => tf[k] ? rows.filter(r => r.type === tf[k]) : rows;
+  const fuelAll = ofT("cons", R.fuelAll), fuelH = ofT("cons", R.fuelH), remarked = ofT("cons", R.remarked);
+  const util = ofT("util", R.util), tipsAll = ofT("trips", R.tipsAll), tipsRem = ofT("trips", R.tipsRem);
+  const eff = fuelH.filter(r => r.type !== BOWSER && !r.remark && (r.cons ?? -1) >= 0);
   const ec = sum(eff, "cons"), eh = sum(eff, "hours");
-  const issues = new Set([...R.remarked, ...R.tipsRem].map(r => r.fleet)).size;
-  let h = kpiCard(ICON.fuel, "blue", fmtN(sum(R.fuelAll, "cons")), "L", "Fuel consumed")
+  const issues = new Set([...remarked, ...tipsRem].map(r => r.fleet)).size;
+  let h = kpiCard(ICON.fuel, "blue", fmtN(sum(fuelAll, "cons")), "L", "Fuel consumed")
     + kpiCard(ICON.burn, "amber", fmtN(eh ? ec / eh : null, 2), "l/hr", "Average burn")
-    + kpiCard(ICON.gauge, "green", fmtN(R.util.length ? 100 * mean(R.util, "util") : null, 1), "%", "Utilization")
-    + kpiCard(ICON.truck, "violet", fmtN(new Set(R.fuelH.map(r => r.fleet)).size), "", "Active fleets")
+    + kpiCard(ICON.gauge, "green", fmtN(util.length ? 100 * mean(util, "util") : null, 1), "%", "Utilization")
+    + kpiCard(ICON.truck, "violet", fmtN(new Set(fuelH.map(r => r.fleet)).size), "", "Active fleets")
     + kpiCard(ICON.alert, "red", fmtN(issues), "", "Fleets with issues");
-  if (R.tipsAll.length) h += kpiCard(ICON.trips, "cyan", fmtN(sum(R.tipsAll, "trips")), "", "Total trips");
-  return `<div class="kpi-grid">${h}</div>`;
+  if (R.tipsAll.length) h += kpiCard(ICON.trips, "cyan", fmtN(sum(tipsAll, "trips")), "", "Total trips");
+  const picked = [...new Set([tf.cons, tf.util, tf.trips].filter(Boolean))];
+  const note = picked.length ? `<p class="kpi-note">Showing: <strong>${esc(picked.join(" / "))}</strong> - choose "All fleets" for the totals of every fleet.</p>` : "";
+  return `<div class="kpi-grid">${h}</div>${note}`;
 }
+function redrawKpis(R){ const k = $("kpis"); if (k) k.innerHTML = kpis(R); }
 
 function remarks(R, n){
   const issues = [...R.remarked, ...R.tipsRem];
@@ -498,7 +506,7 @@ function build(){
   if (!siteKey()) return `<section class="card"><p class="empty">No sites to show yet. Sites appear once their daily data has been written.</p></section>`;
   if (!period().length) return `<section class="card"><p class="empty">No data between the Start and End dates.</p></section>`;
   const R = rows(), tips = R.tipsAll.length > 0;
-  let h = kpis(R), n = 0;
+  let h = `<div id="kpis">${kpis(R)}</div>`, n = 0;
   h += sectionHead("cons", ++n, "Consumption Details", "Consumption and km per litre show the efficiency of the fleet.", "Consumption in liters", "Mileage in km/liter &amp; in liter/hour", R);
   h += sectionHead("util", ++n, "Utilization Details", "Utilization and engine hours indicate fleet usage.", "Utilization percentage", "Engine hours", R);
   if (tips) h += sectionHead("trips", ++n, "Trips Details", "The number of trips and trips per hour are directly proportional, whereas trips per hour and distance per trip are inversely related.", "Number of trips", "Distance per trip &amp; Trips per hour", R);
@@ -542,6 +550,7 @@ document.addEventListener("change", e => {
     if (!sel || (v !== "" && !SECTION_TYPES[k](R).includes(v)) || state.tf[k] === v) continue;
     state.tf[k] = v; sel.value = v; redrawSection(k, R);
   }
+  redrawKpis(R);
 });
 
 document.addEventListener("click", e => {
