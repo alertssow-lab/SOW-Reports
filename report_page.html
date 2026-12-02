@@ -42,7 +42,7 @@ button,select,input{font:inherit;color:inherit}
 .topbar .who{color:#fff;font-weight:600}
 
 /* page */
-.wrap{max-width:1680px;margin:0 auto;padding:22px 28px 40px}
+.wrap{max-width:none;margin:0;padding:18px 22px 30px}
 .page-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px;margin:2px 2px 16px}
 .page-head h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.2px}
 .page-head .sub{color:var(--ink-2);font-size:14px}
@@ -139,7 +139,8 @@ tbody tr:hover{background:#f9fafb}
 @media print{.topbar,.notice{display:none!important}.card{box-shadow:none;border:1px solid var(--line)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #sitepick,#refresh,#logout,.topbar .who,.brandmark{display:none!important}
-.topbar{position:sticky}
+.topbar{position:sticky;border-radius:12px}
+html,body{overflow:hidden}
 </style>
 </head>
 <body>
@@ -680,6 +681,16 @@ $("logout").onclick = async () => { await post("/api/logout", {}); DATA = {fuel:
   catch(e){ showLogin(); lmsg("The dashboard server is not reachable. Start it with START_DASHBOARD.bat."); }
 })();
 setInterval(() => { if (!$("app").hidden) load(false); }, 5 * 60 * 1000);
+</script>
+<script>
+// inside Streamlit: make the frame exactly as tall as the report, so the whole page scrolls as one
+(function(){
+  function fit(){ try{ const f = window.frameElement; if (!f) return;
+    const h = Math.ceil(document.documentElement.scrollHeight) + 4;
+    if (Math.abs(f.offsetHeight - h) > 2){ f.style.height = h + "px"; f.setAttribute("height", h); } }catch(e){} }
+  new ResizeObserver(fit).observe(document.documentElement);
+  window.addEventListener("load", fit); setInterval(fit, 1500);
+})();
 </script>
 </body>
 </html>

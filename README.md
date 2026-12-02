@@ -35,7 +35,10 @@ It prints the text (Google login + the 8 sheet ids). Copy it.
 * Who sees what: edit `dashboard_access.json` on GitHub → the app updates itself.
 * New day's data shows within 5 minutes (Refresh: at once).
 * The page shows each site's newest 120 days.
-* A sign-in lasts while the browser tab is open; after closing it, sign in again.
+* A sign-in lasts 48 hours (`session_hours` in dashboard_access.json). It is kept in the page
+  address (`?s=...`), so reloading, reopening the tab or a bookmark stays signed in.
+  Do not forward that address: whoever opens it is signed in as you until it expires.
+  Sign out ends it on that browser.
 * Free Streamlit apps sleep after some days without visitors; the first visit wakes it (about 30 s).
 * `domain_login: true` = anyone who types a listed domain sees that company's sites.
   Safer: `"domain_login_except": ["techscoutlabs.com"]` or `"domain_login": false`.

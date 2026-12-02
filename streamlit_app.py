@@ -36,13 +36,17 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapi
 LG = ACCESS.get("login", {})
 CODE_MIN, MAX_TRIES = int(LG.get("code_minutes", 10)), int(LG.get("max_tries", 5))
 PER_HOUR, RESEND = int(LG.get("codes_per_hour", 5)), int(LG.get("resend_seconds", 60))
-CACHE_SECONDS, MAX_DAYS = 300, 120
+CACHE_SECONDS = int(os.environ.get("SOW_CACHE_SECONDS", 300))   # a sheet is read again after 5 minutes
+MAX_DAYS = 120
+WATCH_EVERY = os.environ.get("SOW_WATCH_EVERY", "5m")            # an open page checks for a new day this often
 DEMO_FILE = os.environ.get("SOW_DEMO_FILE")          # testing only: sheet values from a file, codes not e-mailed
 
 st.set_page_config(page_title="SoW Fleet report", page_icon="🚚", layout="wide", initial_sidebar_state="collapsed")
 st.markdown("""<style>
 #MainMenu, footer, header[data-testid="stHeader"] {visibility:hidden;height:0}
-.block-container {padding-top:1rem; padding-bottom:0; max-width:100%}
+.block-container {padding:0.6rem 0.9rem 0 0.9rem !important; max-width:100% !important}
+[data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display:none}
+iframe[title="st.iframe"], [data-testid="stIFrame"] {width:100% !important; border:0}
 .sow-brand {display:flex;align-items:center;gap:10px;font:800 19px "Segoe UI",Arial,sans-serif;color:#13233a;margin:2px 0 4px}
 .sow-brand span {width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#4472C4,#00B0F0);display:inline-grid;place-items:center;color:#fff;font-size:17px}
 .sow-card {max-width:430px;margin:8vh auto 0;background:#fff;border-radius:16px;box-shadow:0 12px 32px rgba(16,24,40,.14);padding:28px 30px}
@@ -111,8 +115,8 @@ def _values(sheet_id):
     return out + [[]] * (3 - len(out))
 
 
-@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False)
-def site_data(site, refresh_token_):
+@st.cache_data(ttl=CACHE_SECONDS, show_spinner=False, max_entries=12)
+def site_data(site):
     """One site's rows (newest MAX_DAYS days); read again after CACHE_SECONDS or on Refresh."""
     fuel_v, util_v, tips_v = _values(sheet_ids()[site])
     fuel, util, tips = (sr.shape_fuel(sr._records(fuel_v)), sr.shape_util(sr._records(util_v)), sr.shape_tips(sr._records(tips_v)))
@@ -239,6 +243,59 @@ def why_mail_failed(e):
     return t[:200]
 
 
+@st.fragment(run_every=WATCH_EVERY)
+def watch_for_new_day(site, shown_last):
+    """Runs quietly in the background of an open page: when the sheet has a newer
+    day than the one shown (e.g. after the 11:00 run), the page reloads itself."""
+    try:
+        d = site_data(site)
+    except Exception:
+        return
+    last = max((r["date"] for r in d["fuel"]), default="")
+    if last and last != shown_last:
+        st.rerun()
+
+
+# ------------------------------------------------------------------ 48-hour sign-in
+SESSION_HOURS = float(LG.get("session_hours", 48))
+
+
+def _pass_key():
+    """Key that signs the sign-in passes: [app] secret_key in Secrets, else made from the
+    Google client secret (so it never appears in GitHub)."""
+    try:
+        k = st.secrets.get("app", {}).get("secret_key") or st.secrets["google"]["client_secret"]
+    except Exception:
+        k = "test-mode-key"
+    return hashlib.sha256(("sow-fleet-pass|" + str(k)).encode()).digest()
+
+
+def make_pass(who):
+    exp = int(time.time() + SESSION_HOURS * 3600)
+    body = base64.urlsafe_b64encode(f"{who}|{exp}".encode()).decode().rstrip("=")
+    sig = hmac.new(_pass_key(), body.encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{body}.{sig}"
+
+
+def read_pass(token):
+    """The user of a valid, unexpired pass - else None. A changed pass fails the signature."""
+    try:
+        body, sig = str(token).split(".", 1)
+        if not hmac.compare_digest(sig, hmac.new(_pass_key(), body.encode(), hashlib.sha256).hexdigest()[:32]):
+            return None
+        who, exp = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode().rsplit("|", 1)
+        if int(exp) < time.time() or not allowed(who):
+            return None
+        return who
+    except Exception:
+        return None
+
+
+def sign_in(who):
+    st.session_state.user = who
+    st.query_params["s"] = make_pass(who)          # kept in the address: reload / bookmark stays signed in
+
+
 # ------------------------------------------------------------------ pages
 def login_page():
     ss = st.session_state
@@ -251,12 +308,12 @@ def login_page():
                        "or your full work e-mail to get a 6-digit code.")
             with st.form("who", border=True):
                 who = st.text_input("Company domain or e-mail", placeholder="@company.com or name@company.com").strip().lower()
-                go = st.form_submit_button("Continue", type="primary", use_container_width=True)
+                go = st.form_submit_button("Continue", type="primary", width="stretch")
             if go:
                 if re.fullmatch(r"@?[a-z0-9-]+(\.[a-z0-9-]+)+", who):
                     ok, msg = domain_ok(who.lstrip("@"))
                     if ok:
-                        ss.user = "@" + who.lstrip("@")
+                        sign_in("@" + who.lstrip("@"))
                         st.rerun()
                     st.error(msg)
                 elif re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", who):
@@ -272,15 +329,16 @@ def login_page():
             with st.form("code", border=True):
                 code = st.text_input("6-digit code", max_chars=6, placeholder="••••••")
                 c1, c2 = st.columns(2)
-                go = c1.form_submit_button("Sign in", type="primary", use_container_width=True)
-                back = c2.form_submit_button("Use a different e-mail", use_container_width=True)
+                go = c1.form_submit_button("Sign in", type="primary", width="stretch")
+                back = c2.form_submit_button("Use a different e-mail", width="stretch")
             if back:
                 ss.pending = None
                 st.rerun()
             if go:
                 ok, msg = verify_code(ss.pending, code)
                 if ok:
-                    ss.user, ss.pending = ss.pending, None
+                    sign_in(ss.pending)
+                    ss.pending = None
                     st.rerun()
                 st.error(msg)
             if st.button("Send a new code"):
@@ -303,16 +361,17 @@ def report_page(user):
                                  index=mine.index(st.session_state.get("site", mine[0])) if st.session_state.get("site") in mine else 0)
         pick = mine[names.index(label)]
     st.session_state.site = pick
-    if top[2].button("Refresh", use_container_width=True):
-        st.session_state.nonce = time.time()
+    if top[2].button("Refresh", width="stretch"):
+        site_data.clear()
     top[3].markdown(f"<div style='text-align:right;padding-top:8px;color:#475467'>{user}</div>", unsafe_allow_html=True)
-    if top[4].button("Sign out", use_container_width=True):
+    if top[4].button("Sign out", width="stretch"):
         for k in ("user", "site", "pending"):
             st.session_state.pop(k, None)
+        st.query_params.clear()
         st.rerun()
     try:
         with st.spinner("Reading the sheet ..."):
-            d = site_data(pick, st.session_state.get("nonce", 0))
+            d = site_data(pick)
     except Exception as e:
         st.error(f"The data could not be read just now. Please try Refresh. ({type(e).__name__})")
         print("read failed:", pick, e, flush=True)
@@ -322,9 +381,18 @@ def report_page(user):
     me = {"user": user, "staff": False}
     safe = lambda o: json.dumps(o, separators=(",", ":")).replace("</", "<\\/")
     html = PAGE.replace("/*__DATA__*/null", safe(data)).replace("/*__ME__*/null", safe(me))
-    components.html(html, height=1500, scrolling=True)
+    # starting height; the report then sets its own exact height (no inner scroll bar)
+    est = 1700 + 900 * (2 + (2 if d["tips"] else 0))
+    components.html(html, height=est, scrolling=False)
+    watch_for_new_day(pick, max((r["date"] for r in d["fuel"]), default=""))
 
 
+if not st.session_state.get("user") and st.query_params.get("s"):
+    _who = read_pass(st.query_params.get("s"))
+    if _who:
+        st.session_state.user = _who
+    else:
+        st.query_params.clear()                     # expired or changed: sign in again
 problem = setup_problem()
 if problem:
     st.markdown('<div class="sow-brand"><span>🚚</span>SoW Fleet</div>', unsafe_allow_html=True)
