@@ -70,6 +70,8 @@ button,select,input{font:inherit;color:inherit}
 .sec-head p{margin:0 0 8px;color:var(--ink-2)}
 .sec-head ul{margin:0 0 14px;padding-left:22px;color:var(--ink-2);font-size:14px}
 .sec-head li{margin:3px 0}
+.sec-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 24px}
+.sec-row h2{margin:0}
 .fleetpick{display:flex;align-items:center;gap:12px;font-weight:700;color:var(--ink-2);font-size:14px}
 .fleetpick select{min-width:230px;border:2px solid var(--ink);border-radius:9px;padding:8px 12px;font-weight:700;color:var(--ink);background:#fff}
 .type-card h3{margin:0 0 4px;font-size:17px;font-weight:800}
@@ -239,10 +241,10 @@ function comboOption({names, bar, lines = [], left, right, leftPct = false, titl
       axisLabel: {color: "#667085", fontSize: many ? 10 : 11, rotate: rotate ? (many ? 50 : 35) : 0, interval: 0, hideOverlap: false}},
     yAxis: [
       {type: "value", name: left, nameLocation: "middle", nameRotate: 90, nameGap: 46,
-        nameTextStyle: {color: "#667085", fontSize: 12}, axisLabel: {...axisLabelStyle, formatter: leftPct ? "{value}%" : null},
+        nameTextStyle: {color: "#475467", fontSize: 11, fontWeight: 600}, axisLabel: {...axisLabelStyle, formatter: leftPct ? "{value}%" : null},
         splitLine: {lineStyle: {color: "#f0f2f5"}}},
       {type: "value", name: right, nameLocation: "middle", nameRotate: 90, nameGap: 42, show: lines.length > 0,
-        nameTextStyle: {color: "#667085", fontSize: 12}, axisLabel: axisLabelStyle, splitLine: {show: false}}
+        nameTextStyle: {color: "#475467", fontSize: 11, fontWeight: 600}, axisLabel: axisLabelStyle, splitLine: {show: false}}
     ],
     // more than 35 fleets: a zoom bar under the graph (drag it to see the rest)
     dataZoom: names.length > 35 ? [{type: "slider", height: 16, bottom: 6, startValue: 0, endValue: 34, brushSelect: false,
@@ -314,7 +316,7 @@ window.fetch = (orig => async (url, opts) => {
 })(window.fetch.bind(window));
 post = async () => ({ok: true, d: {}});
 
-let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"gantt"};
+let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list"};
 const CHARTS = [];
 
 // ---------------------------------------------------------------- data
@@ -386,15 +388,15 @@ function chartDiv(opt){ const id = "c" + Math.random().toString(36).slice(2, 9);
 const slug = t => `${siteName()} ${t}`.replace(/[^\w-]+/g, "_");
 const consOpt = (a, t) => comboOption({names: a.map(r => r.fleet), bar: {name: "Consumption (L)", data: a.map(r => r2(r.cons))},
   lines: [{name: "km/l", data: a.map(r => r2(r.kmpl))}, {name: "l/hr", data: a.map(r => r2(r.lphr))}],
-  left: "Consumption (L)", right: "km/l & l/hr", title: slug("consumption " + t)});
+  left: "Consumption in liters", right: "Mileage in km/liter & in liter/hour", title: slug("consumption " + t)});
 const utilOpt = (a, t) => comboOption({names: a.map(r => r.fleet), bar: {name: "Utilization (%)", data: a.map(r => r2(r.util))},
-  lines: [{name: "Engine hours", data: a.map(r => r2(r.hours))}], left: "Utilization (%)", right: "Engine hours", leftPct: true, title: slug("utilization " + t)});
+  lines: [{name: "Engine hours", data: a.map(r => r2(r.hours))}], left: "Utilization percentage", right: "Engine hours", leftPct: true, title: slug("utilization " + t)});
 const tripsOpt = (a, t) => comboOption({names: a.map(r => r.fleet), bar: {name: "Trips", data: a.map(r => r2(r.trips))},
   lines: [{name: "Trips per hour", data: a.map(r => r2(r.tph))}, {name: "Distance per trip", data: a.map(r => r2(r.dpt))}],
-  left: "Number of trips", right: "Trips/hr & km/trip", title: slug("trips " + t)});
+  left: "Number of trips", right: "Trips per hour & distance per trip", title: slug("trips " + t)});
 const bcmOpt = (a, t) => comboOption({names: a.map(r => r.fleet), bar: {name: "BCM", data: a.map(r => r2(r.bcm))},
   lines: [{name: "BCM per hour", data: a.map(r => r2(r.bph))}, {name: "BCM per litre", data: a.map(r => r2(r.bpl))}],
-  left: "BCM", right: "BCM/hr & BCM/litre", title: slug("production " + t)});
+  left: "Measure of BCM", right: "BCM per hour & BCM per liter", title: slug("production " + t)});
 const tipsPer = a => perFleetTyped(a, g => ({trips: sum(g,"trips"), bcm: sum(g,"bcm"), tph: mean(g,"tph"), dpt: mean(g,"dpt"), bph: mean(g,"bph"), bpl: mean(g,"bpl")}));
 const consPer = a => perFleetTyped(a, g => ({cons: sum(g,"cons"), hours: sum(g,"hours"), dist: sum(g,"dist"), kmpl: mean(g,"kmpl"), lphr: mean(g,"lphr")}));
 
@@ -454,7 +456,7 @@ const SECTION_TYPES = {trips: R => sortedTypes(R.tips), cons: R => sortedTypes(R
 function sectionHead(key, n, title, text, left, right, R){
   const types = SECTION_TYPES[key](R);
   const cur = chosen(key, types);
-  return `<section class="card sec-head"><h2>${n}. ${title}</h2><p>${text}</p><ul><li>Left axis: ${left}</li><li>Right axis: ${right}</li><li>The charts are separated by the fleet type</li></ul>
+  return `<section class="card sec-head sec-row"><h2>${n}. ${title}</h2>
     <div class="fleetpick"><label for="tp-${key}">Fleet type</label><select id="tp-${key}" data-sec="${key}"><option value="">All fleets</option>${
     types.map(t => `<option${t === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div></section><div id="body-${key}">${BODIES[key](R)}</div>`;
 }
