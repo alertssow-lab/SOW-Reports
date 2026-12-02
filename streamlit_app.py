@@ -69,9 +69,18 @@ def is_staff(who):
     return _matches(who, ACCESS.get("staff", []))
 
 
+# the order of the sites in the Site box (sites not listed here come after, A-Z)
+SITE_ORDER = ['Lupoto(SMC)', 'Somika 50k', 'HEMM', 'LUPOTO (HEMM)', 'TSF Ponds', 'KIMIN', 'Congo Investment', 'MES', 'MSL']
+
+
+def _site_rank(k):
+    return (SITE_ORDER.index(k) if k in SITE_ORDER else len(SITE_ORDER), k.lower())
+
+
 def sites_for(who):
     sheets = sheet_ids()
-    return [k for k, v in ACCESS.get("sites", {}).items() if k in sheets and (is_staff(who) or _matches(who, v))]
+    mine = [k for k, v in ACCESS.get("sites", {}).items() if k in sheets and (is_staff(who) or _matches(who, v))]
+    return sorted(mine, key=_site_rank)
 
 
 def allowed(who):
@@ -381,15 +390,17 @@ def report_page(user):
         return
     pick = mine[0]
     if len(mine) > 1 or is_staff(user):
-        label = top[1].selectbox("Site", names, label_visibility="collapsed",
-                                 index=mine.index(st.session_state.get("site", mine[0])) if st.session_state.get("site") in mine else 0)
+        # the box keeps its own choice (key), so one click changes the site
+        if st.session_state.get("site_choice") not in names:
+            st.session_state.site_choice = names[mine.index(st.session_state["site"])] if st.session_state.get("site") in mine else names[0]
+        label = top[1].selectbox("Site", names, key="site_choice", label_visibility="collapsed")
         pick = mine[names.index(label)]
     st.session_state.site = pick
     if top[2].button("Refresh", width="stretch"):
         site_data.clear()
     top[3].markdown(f"<div style='text-align:right;padding-top:8px;color:#475467'>{user}</div>", unsafe_allow_html=True)
     if top[4].button("Sign out", width="stretch"):
-        for k in ("user", "site", "pending", "remembered"):
+        for k in ("user", "site", "site_choice", "pending", "remembered"):
             st.session_state.pop(k, None)
         st.session_state.signed_out = True          # forget the pass in this browser too
         st.query_params.clear()
