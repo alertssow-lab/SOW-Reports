@@ -70,6 +70,7 @@ def shape_fuel(rec):
             "date": d, "shift": "N" if "night" in str(r.get("Shift", "")).lower() else "D",
             "site": _text(r.get("Site")), "fleet": fleet, "type": _text(r.get("Equ. Type")).upper(),
             "area": _text(r.get("Area Of Operation Master")),
+            "sitename": _text(r.get("Site")), "fpas": _text(r.get("FPAS")),
             "start": start, "filled": filled, "end": end, "cons": cons,
             "hours": _num(r.get("Eng. Hours")), "dist": _num(r.get("Distance")),
             "kmpl": _num(r.get("km/l")), "lphr": _num(r.get("l/hr")),
@@ -90,6 +91,7 @@ def shape_util(rec):
             "group": _text(r.get("Perf. Group")), "type": _text(r.get("Equ. Type")).upper(),
             "util": _num(r.get("utlization", r.get("utilization"))), "hours": _num(r.get("Eng. Hours")),
             "avail": _num(r.get("Available Time (In Minutes)")), "area": _text(r.get("Area Of Operation")),
+            "sitename": _text(r.get("Site")),
         })
     return rows
 
@@ -115,5 +117,7 @@ def shape_tips(rec):
             "tph": _num(r.get("tips per hour")), "dpt": _num(r.get("distance per trip")),
             "bph": _num(r.get("BCM per hour")), "bpl": _num(r.get("BCM per liter")),
             "remark": _text(r.get("remarks")).lower(),
+            "area": _text(r.get("Area Of Operation")), "group": _text(r.get("Perf. Group")),
+            "sitename": _text(r.get("Site")),
         })
     return rows

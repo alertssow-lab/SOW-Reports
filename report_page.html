@@ -176,8 +176,8 @@ html,body{overflow:hidden}
     <label>Start <input type="date" id="start"></label>
     <label>End <input type="date" id="end"></label>
     <button class="btn" id="download" type="button">Download report</button>
-    <label>CSV <select id="csvkind"><option value="fuel">Fuel consumption</option><option value="util">Utilization</option><option value="tips">Tips</option></select></label>
-    <button class="btn" id="csv" type="button">Download CSV</button>
+    <label hidden>CSV <select id="csvkind"><option value="fuel">Fuel consumption</option><option value="util">Utilization</option><option value="tips">Tips</option></select></label>
+    <button class="btn" id="csv" type="button">Download Excel</button>
     <div class="right"><span id="updated"></span><button class="btn ghost" id="refresh" type="button">Refresh</button>
     <span class="who" id="user"></span><button class="btn ghost" id="logout" type="button">Sign out</button></div>
   </header>
@@ -603,6 +603,195 @@ function downloadCsv(){
     new Blob(["\ufeff" + [head, ...out].map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv"}));
 }
 
+
+// ================================================================ downloads in the ORIGINAL formats
+// "Download report" = the report_generator report (white page, Dear Team, Note, numbered
+// sections, chart pictures); "Download Excel" = the daily workbook as the macros leave it.
+const ORIG_CSS = "\n        /*\n         * Resolution-independent layout\n         * \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n         * \u2022 Font sizes use clamp() so they scale smoothly between small and\n         *   large screens without ever becoming too tiny or too huge.\n         * \u2022 The root font-size is tied to viewport width so that 1 rem always\n         *   represents a comfortable reading size at any resolution.\n         * \u2022 The container uses a percentage width + max-width so it never\n         *   overflows on narrow screens.\n         * \u2022 The .chart dimensions use viewport-relative units (vw / vh) so\n         *   charts scale proportionally at every resolution.\n         * \u2022 Images (converted charts) are set to max-width: 100% so they\n         *   never overflow their parent.\n         */\n\n        /* Fluid root font-size: 14px on 360 px wide \u2192 18 px on 1440 px wide */\n        :root {\n            font-size: clamp(14px, 1vw + 10px, 18px);\n        }\n\n        *, *::before, *::after {\n            box-sizing: border-box;\n        }\n\n        body {\n            font-family: Arial, sans-serif;\n            font-size: 1rem;           /* inherits fluid root size */\n            background-color: #f4f4f4;\n            margin: 0;\n            padding: 0;\n        }\n\n        .container {\n            width: 90%;                /* fluid, never touches screen edges */\n            max-width: 56.25rem;       /* \u2248 900 px at 16 px base */\n            margin: auto;\n            background: white;\n            padding: clamp(12px, 2vw, 28px);\n            box-shadow: 0 0 0.6rem rgba(0, 0, 0, 0.1);\n        }\n\n        h1 {\n            color: #333;\n            font-size: clamp(1.3rem, 2.5vw, 2rem);\n            margin: 0.5em 0;\n        }\n\n        h2 {\n            color: #333;\n            font-size: clamp(1.1rem, 2vw, 1.6rem);\n            margin: 0.5em 0;\n        }\n\n        h4 {\n            font-size: clamp(0.95rem, 1.5vw, 1.2rem);\n            margin: 0.4em 0;\n        }\n\n        p, li, pre {\n            font-size: clamp(0.85rem, 1.2vw, 1rem);\n            line-height: 1.6;\n        }\n\n        .section {\n            margin-bottom: 1.25rem;\n        }\n\n        .highlight {\n            color: red;\n            font-weight: bold;\n        }\n\n        ul {\n            list-style-type: square;\n            margin-left: 1.25rem;\n        }\n\n        /*\n         * Charts: use viewport units so the chart area scales with the screen.\n         * 6in / 3.5in at 96 dpi \u2248 576px / 336px.\n         * We express those as proportions of the viewport width:\n         *   576 / 1440 \u2248 40 vw  (clamped so it stays usable on phones & 4K)\n         * Height keeps the same ~0.583 aspect ratio.\n         */\n        .chart {\n            width: clamp(280px, 60vw, 576px);\n            height: clamp(163px, 35vw, 336px);\n            margin: auto;\n        }\n\n        /* Converted chart <img> tags must never overflow */\n        .container img {\n            display: block;\n            max-width: 100%;\n            height: auto;\n            margin: auto;\n        }\n\n        .heading_module {\n            font-size: clamp(1rem, 1.8vw, 1.4rem);\n            text-decoration: underline;\n        }\n\n        /* Save button */\n        #saveHtml {\n            display: block;\n            margin: 1rem auto;\n            padding: 0.5em 1.5em;\n            font-size: clamp(0.85rem, 1.2vw, 1rem);\n            cursor: pointer;\n        }\n    ";
+const xmlEsc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// one chart as a picture, in the look of the original report images
+function chartPicture(opt, w, h){
+  const div = document.createElement("div");
+  div.style.cssText = `position:fixed;left:-20000px;top:0;width:${w}px;height:${h}px`;
+  document.body.appendChild(div);
+  const c = echarts.init(div, null, {renderer: "canvas"});
+  c.setOption(opt);
+  const url = c.getDataURL({type: "png", pixelRatio: 2, backgroundColor: "#fff"});
+  c.dispose(); div.remove();
+  return url;
+}
+function origOption(names, bar, lines, leftName, rightName, leftUnit, rightUnit){
+  const fmt = u => u ? `{value} ${u}` : "{value}";
+  return {
+    animation: false, color: [BLUE, GREEN, CYAN],
+    legend: {top: 0, itemWidth: 25, itemHeight: 14, textStyle: {fontSize: 14, color: "#333"}},
+    grid: {left: 70, right: 75, top: 70, bottom: 60},
+    xAxis: {type: "category", data: names, axisTick: {alignWithLabel: true}, axisLabel: {rotate: 40, interval: 0, color: "#6e7079"}},
+    yAxis: [
+      {type: "value", name: leftName, nameTextStyle: {fontSize: 13, color: "#6e7079", align: "center"}, axisLabel: {formatter: fmt(leftUnit), color: "#6e7079"}},
+      {type: "value", name: rightName, nameTextStyle: {fontSize: 13, color: "#6e7079", align: "center"}, axisLabel: {formatter: fmt(rightUnit), color: "#6e7079"}, splitLine: {show: false}}
+    ],
+    series: [
+      {name: bar.name, type: "bar", data: bar.data, itemStyle: {color: BLUE}},
+      ...lines.map((l, i) => ({name: l.name, type: "line", yAxisIndex: 1, data: l.data,
+        itemStyle: {color: [GREEN, CYAN][i]}, lineStyle: {width: 2.5, color: [GREEN, CYAN][i]}, symbol: "emptyCircle", symbolSize: 6}))
+    ]
+  };
+}
+function origImg(opt, n){
+  const w = n > 18 ? 1200 : 576, h = 336;
+  return `<img src="${chartPicture(opt, w, h)}" style="width: ${w}px; height: ${h}px;">`;
+}
+const OCONS = a => origOption(a.map(r => r.fleet), {name: "Consumption", data: a.map(r => r2(r.cons))},
+  [{name: "Km/L", data: a.map(r => r2(r.kmpl))}, {name: "L/Hr", data: a.map(r => r2(r.lphr))}], "Consumption", "l/hr", "L", "l/hr");
+const OUTIL = a => origOption(a.map(r => r.fleet), {name: "Utilization", data: a.map(r => r2(r.util))},
+  [{name: "Eng. Hours", data: a.map(r => r2(r.hours))}], "Utilization", "Eng. Hours", "%", "hrs");
+const OTRIPS = a => origOption(a.map(r => r.fleet), {name: "Tips", data: a.map(r => r2(r.trips))},
+  [{name: "Tips per hour", data: a.map(r => r2(r.tph))}, {name: "Distance per trip", data: a.map(r => r2(r.dpt))}], "Tips", "Tips per hour", "", "");
+const OBCM = a => origOption(a.map(r => r.fleet), {name: "BCM", data: a.map(r => r2(r.bcm))},
+  [{name: "BCM per hour", data: a.map(r => r2(r.bph))}, {name: "BCM per liter", data: a.map(r => r2(r.bpl))}], "BCM", "BCM per liter", "", "");
+
+function originalReportHtml(){
+  const R = rows(), one = isDaily();
+  const notLMV = r => r.type !== "LMV";                        // the original report leaves LMV out
+  const byFleet = a => a.slice().sort((x, y) => x.fleet < y.fleet ? -1 : x.fleet > y.fleet ? 1 : 0);
+  const fuel = R.fuel.filter(notLMV), util = R.util.filter(notLMV), tips = R.tips;
+  const types = a => [...new Set(a.map(r => r.type))].filter(Boolean).sort();
+  const shifts = [["D","Day Shift"],["N","Night Shift"]].filter(([s]) => !$("shift").value || s === $("shift").value);
+  const daily = (a, opt) => shifts.map(([s, name]) => {
+    const b = byFleet(a.filter(r => r.shift === s));
+    return `<p style="white-space: pre-line;">${name}</p>` + (b.length ? origImg(opt(b), b.length) : `<pre style="font-size: large;">Not utilized\n\n</pre>`);
+  }).join("");
+  const summed = (a, opt, fn) => { const p = perFleet(a, fn); return origImg(opt(p), p.length); };
+  const consSum = g => ({cons: sum(g,"cons"), hours: sum(g,"hours"), dist: sum(g,"dist"), kmpl: mean(g,"kmpl"), lphr: mean(g,"lphr")});
+  const tipsSum = g => ({trips: sum(g,"trips"), bcm: sum(g,"bcm"), tph: mean(g,"tph"), dpt: mean(g,"dpt"), bph: mean(g,"bph"), bpl: mean(g,"bpl")});
+  const head = (n, cls, title, text, left, right) => `<div class="${cls}" id="${cls}">\n<br>\n<h2 class="heading_module">${n}. ${title}</h2>\n<br>\n<p>${text}</p>\n<ul>\n<li><strong>Left axis:</strong> ${left}</li>\n<li><strong>Right axis:</strong> ${right}</li>\n<li>The charts are separated by the fleet type</li>\n</ul>\n<br>\n`;
+
+  let h = `<p>Dear Team,<br>Please find the below report on the basis of SoW's fleet management and production data.\n</p>\n<br>\n`;
+  const issues = [...R.remarked, ...R.tipsRem];
+  if (one){
+    const lis = [...groupBy(issues, r => r.remark)].sort((x, y) => x[0].localeCompare(y[0]))
+      .map(([rem, a]) => `<li>${xmlEsc([...new Set(a.map(r => r.fleet))].sort().join(", "))} have ${xmlEsc(rem)}</li>`).join("");
+    h += `<div id="remarks">\n<p><strong>Note:</strong> Some fleets have sensor issues. Engineers are advised to check the following\n fleets.</p>\n<br>\n<ul>${lis}</ul></div>\n<br>\n<br>\n`;
+  } else {
+    h += `<div id="remarks" style="margin-top:10mm">\n<p><strong>Note:</strong> Here is the gantt chart of the fleets having issues from past days.</p>\n<br>\n`;
+    if (issues.length){
+      const nf = new Set(issues.map(i => i.fleet)).size, gh = Math.max(200, 90 + nf * 24);
+      h += `<img id="gantt_chart" src="${chartPicture(ganttOption(issues, period()), 900, gh)}" style="width: 900px; height: ${gh}px;">`;
+    } else h += `<p>No fleet had an issue in this period.</p>`;
+    h += `</div>\n<br>\n<br>\n`;
+  }
+  let n = 0;
+  if (tips.length){
+    h += head(++n, "trips_section", "Trips Details", "The number of trips and trips per hour are directly proportional, whereas trips per hour and distance per trip are inversely related.", "Number of trips", "Distance per trip &amp; Trips per hour");
+    for (const t of types(tips)){ const a = tips.filter(r => r.type === t);
+      h += `<h4 style="white-space: pre-line;">${xmlEsc(t)}</h4>` + (one ? daily(a, OTRIPS) : summed(a, OTRIPS, tipsSum)); }
+    h += `</div>\n<br>\n`;
+  }
+  h += head(++n, "consumption_section", "Consumption Details", "Consumption and km per litre show the efficiency of the fleet.", "Consumption in liters", "Mileage in km/liter &amp; in liter/hour");
+  for (const t of types(fuel)){ const a = fuel.filter(r => r.type === t);
+    h += `<h4 style="white-space: pre-line;">${xmlEsc(t)}</h4><p>This graph shows the consumption and mileage for ${xmlEsc(t)}s.</p>` + (one ? daily(a, OCONS) : summed(a, OCONS, consSum)); }
+  h += `</div>\n`;
+  if (tips.length){
+    h += head(++n, "BCM_section", "Production Details", "BCM (output) is measured against engine hours and fuel consumption (inputs).", "Measure of BCM", "BCM per hour &amp; BCM per liter");
+    for (const t of types(tips)){ const a = tips.filter(r => r.type === t);
+      h += `<h4 style="white-space: pre-line;">${xmlEsc(t)}</h4>` + (one ? daily(a, OBCM) : summed(a, OBCM, tipsSum)); }
+    h += `</div>\n`;
+  }
+  h += head(++n, "utilization_section", "Utilization Details", "Utilization and engine hours indicate fleet usage.", "Utilization percentage", "Engine hours");
+  for (const t of types(util)){
+    const p = perFleet(util.filter(r => r.type === t), g => ({util: 100 * mean(g,"util"), hours: sum(g,"hours")}));
+    h += `<h4 style="white-space: pre-line;">${xmlEsc(t)}</h4><p>This graph shows the utilization and engine hours for ${xmlEsc(t)}s.</p>` + origImg(OUTIL(p), p.length); }
+  h += `</div>\n`;
+  return `<!DOCTYPE html>\n<html>\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n    <style>${ORIG_CSS}</style>\n    <title>${xmlEsc(siteName())}</title>\n</head>\n<body>\n    <div class="container">\n${h}\n    </div>\n</body>\n</html>\n`;
+}
+function downloadOriginalReport(){
+  const b = $("download"), t = b.textContent;
+  b.disabled = true; b.textContent = "Making report ...";
+  setTimeout(() => {
+    try{
+      if (!period().length) return;
+      saveFile(`${siteKey()}_report ${tag()}.html`, new Blob([originalReportHtml()], {type: "text/html"}));
+    }finally{ b.disabled = false; b.textContent = t; }
+  }, 30);
+}
+
+// ---------------------------------------------------------------- the Excel file, as the macros leave it
+let _excelJs = null;
+function loadExcelJs(){
+  if (window.ExcelJS) return Promise.resolve();
+  return _excelJs ||= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+    s.onload = ok; s.onerror = () => { _excelJs = null; fail(new Error("The Excel library could not be loaded (internet?)")); };
+    document.head.appendChild(s);
+  });
+}
+const dmy = iso => iso.split("-").reverse().join("/");
+const NA_ = {error: "#N/A"};
+async function downloadExcel(){
+  const b = $("csv"), t = b.textContent;
+  b.disabled = true; b.textContent = "Making Excel ...";
+  try{
+    await loadExcelJs();
+    const site = siteKey(), days = new Set(period()), inP = r => r.site === site && days.has(r.date);
+    const ord = (a, b) => (a.fleet < b.fleet ? -1 : a.fleet > b.fleet ? 1 : 0) || a.date.localeCompare(b.date) || (a.shift || "").localeCompare(b.shift || "");
+    const wb = new ExcelJS.Workbook();
+    const font = {name: "Calibri", size: 11};
+
+    // fuel consumption
+    const fc = wb.addWorksheet("fuel consumption");
+    fc.addRow(["Date","Shift","Site","Fleet Code","Equ. Type","Fuel at Start","Fuel Filled","Fuel at End","Consumption",
+               "Eng. Hours","Distance","FPAS","Area Of Operation Master","km/l","l/hr","remarks"]);
+    const fuel = DATA.fuel.filter(inP).sort(ord);
+    fuel.forEach((r, i) => {
+      const n = i + 2, typed = r.cons != null && r.start != null && r.end != null &&
+            Math.abs((r.start + (r.filled || 0) - r.end) - r.cons) > 0.01;     // a corrected consumption (typed, green)
+      const row = fc.addRow([dmy(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.sitename || siteName(), r.fleet, r.type,
+        r.start, r.filled, r.end,
+        typed ? r.cons : {formula: `F${n}+G${n}-H${n}`, result: r.cons},
+        r.hours, r.dist, r.fpas || null, r.area || null,
+        {formula: `IFERROR(K${n}/I${n},NA())`, result: r.kmpl ?? NA_},
+        {formula: `IFERROR(I${n}/J${n},NA())`, result: r.lphr ?? NA_},
+        r.remark || null]);
+      if (typed) row.getCell(9).fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FFC6EFCE"}};
+    });
+    fc.getColumn(9).numFmt = '0.0\\ "L"'; fc.getColumn(14).numFmt = '0.00\\ "km/l"'; fc.getColumn(15).numFmt = '0.00\\ "l/hr"';
+    [10.6, 9.4, 13.2, 17.9, 18, 10.8, 9, 9.9, 11.8, 9.7, 8, 4.9, 30.8, 12.7, 9, 14].forEach((w, i) => fc.getColumn(i + 1).width = w);
+    fc.autoFilter = {from: "A1", to: `P${Math.max(fuel.length + 1, 1)}`};
+
+    // utlization
+    const ut = wb.addWorksheet("utlization");
+    ut.addRow(["Date","Site","Fleet Code","Perf. Group","Equ. Type","utlization","Eng. Hours","Area Of Operation","Available Time (In Minutes)"]);
+    DATA.util.filter(inP).sort(ord).forEach((r, i) => {
+      const n = i + 2;
+      ut.addRow([dmy(r.date), r.sitename || siteName(), r.fleet, r.group || null, r.type,
+        {formula: `IF(G${n}=0,0,IFERROR(MIN(G${n}/I${n},1.5),1.5))`, result: r.util ?? 0}, r.hours, r.area || null, r.avail]);
+    });
+    ut.getColumn(6).numFmt = "0.00%"; ut.getColumn(7).numFmt = '0.00\\ "hrs"';
+    [10.6, 13.2, 17.9, 10.3, 18, 12, 9.7, 30.8, 23.2].forEach((w, i) => ut.getColumn(i + 1).width = w);
+
+    // tips (sites with trips)
+    const tips = DATA.tips.filter(inP).sort(ord);
+    if (tips.length){
+      const tp = wb.addWorksheet("tips");
+      tp.addRow(["Work Date","Shift","Fleet","Area Of Operation","Total Trips","BCM","Perf. Group","Site","Equ. Type","Eng. Hours",
+                 "Distance","Fuel Consumed","tips per hour","distance per trip","BCM per hour","BCM per liter","remarks"]);
+      tips.forEach(r => tp.addRow([dmy(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.fleet, r.area || null, r.trips, r.bcm,
+        r.group || null, r.sitename || siteName(), r.type, r.hours, r.dist, r.fuel, r.tph, r.dpt, r.bph, r.bpl, r.remark || null]));
+      [10.6, 9.4, 14, 22, 9, 9, 10.3, 13.2, 14, 9.7, 8, 12, 12, 14, 12, 12, 14].forEach((w, i) => tp.getColumn(i + 1).width = w);
+    }
+    wb.eachSheet(ws => ws.eachRow(row => row.eachCell({includeEmpty: true}, c => { c.font = font; })));
+    const buf = await wb.xlsx.writeBuffer();
+    const kind = tips.length ? "fuel-tips-utlization" : "fuel-utlization";
+    const when = isDaily() ? fmtD($("start").value).replace(/^(\d\d)-(\d\d)-(\d\d)$/, "$1-$2-20$3") : `${fmtD($("start").value)} to ${fmtD($("end").value)}`;
+    saveFile(`${site} ${kind} ${when}.xlsx`, new Blob([buf], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  }catch(e){
+    alert("The Excel file could not be made: " + e.message);
+  }finally{ b.disabled = false; b.textContent = t; }
+}
+
 // ---------------------------------------------------------------- controls
 document.querySelectorAll("#kind button").forEach(b => b.onclick = () => { preset(b.dataset.k); render(); });
 ["start","end"].forEach(id => $(id).onchange = () => {
@@ -612,8 +801,8 @@ document.querySelectorAll("#kind button").forEach(b => b.onclick = () => { prese
 $("site").onchange = () => { try{ localStorage.setItem("site", $("site").value); }catch(e){} load(false); };
 $("shift").onchange = render;
 $("refresh").onclick = () => load(true);
-$("download").onclick = downloadReport;
-$("csv").onclick = downloadCsv;
+$("download").onclick = downloadOriginalReport;
+$("csv").onclick = downloadExcel;
 window.addEventListener("resize", () => CHARTS.forEach(c => c.resize()));
 
 // ---------------------------------------------------------------- sign-in
