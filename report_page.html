@@ -1008,13 +1008,8 @@ function showApp(me){
   if (OFFLINE){
     ["sitepick", "refresh", "logout", "user", "download", "csv"].forEach(id => { const x = $(id); if (x) x.hidden = true; });
     $("sitepick").style.display = "none";
-    // only the periods that fit in the saved report: a daily file shows no period buttons and no Start / End,
-    // a weekly file shows Daily + Weekly, a monthly file Daily + Weekly + Monthly
-    const KINDS = ["daily", "weekly", "monthly"], upto = KINDS.indexOf(OFFLINE.kind);
-    document.querySelectorAll("#kind button").forEach(x => x.hidden = upto < 0 || KINDS.indexOf(x.dataset.k) > upto);
-    const oneDay = OFFLINE.start === OFFLINE.end;
-    if (oneDay || upto < 1) $("kind").hidden = true;
-    if (oneDay){ $("start").closest("label").hidden = true; $("end").closest("label").hidden = true; }
+    // a downloaded report keeps exactly the period it was saved with: no Daily / Weekly / Monthly, no Start / End
+    $("kind").hidden = true; $("start").closest("label").hidden = true; $("end").closest("label").hidden = true;
   }
   $("user").textContent = me.user;
   load(false);
