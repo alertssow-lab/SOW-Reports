@@ -198,6 +198,7 @@ html,body{overflow:hidden}
   </main>
 </div>
 <script>
+const PAGE_SRC = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;   // this page as it arrived, for "Download report"
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const BLUE = "#4472C4", GREEN = "#9BBB59", CYAN = "#00B0F0";
@@ -366,6 +367,8 @@ function ganttHeight(issues, days){
 // ---------------------------------------------------------------- inside Streamlit: the data comes with the page
 window.__DATA = /*__DATA__*/null;
 window.__ME = /*__ME__*/null;
+window.__OFFLINE = /*__OFFLINE__*/null;   // set only inside a downloaded report
+const OFFLINE = window.__OFFLINE;
 window.fetch = (orig => async (url, opts) => {
   if (typeof url === "string" && url.startsWith("/api/me")) return {ok: true, status: 200, json: async () => window.__ME};
   if (typeof url === "string" && url.startsWith("/api/data")) return {ok: true, status: 200, json: async () => window.__DATA};
@@ -384,7 +387,7 @@ async function load(force){
     const r = await fetch("/api/data?site=" + encodeURIComponent(want || "") + (force ? "&refresh=1" : ""));
     if (r.status === 401){ showLogin(); return; }
     DATA = await r.json(); DATA.tips ||= [];
-    $("updated").textContent = DATA.read_at ? "Sheets read " + DATA.read_at : "";
+    $("updated").textContent = OFFLINE ? `Report saved ${OFFLINE.made}` : DATA.read_at ? "Sheets read " + DATA.read_at : "";
     const changed = DATA.site !== state.site; state.site = DATA.site;
     if (changed) state.tf = {};
     setupSites(); setupDates(changed); render();
@@ -411,9 +414,18 @@ function preset(kind){
   $("start").value = start; $("end").value = end; state.kind = kind;
   document.querySelectorAll("#kind button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === kind));
 }
+let offlineApplied = false;
 function setupDates(reset){
   const ds = siteDates();
   ["start","end"].forEach(id => { $(id).min = ds[0] || ""; $(id).max = ds.at(-1) || ""; });
+  if (OFFLINE && !offlineApplied){
+    offlineApplied = true;
+    $("start").value = OFFLINE.start; $("end").value = OFFLINE.end; state.kind = OFFLINE.kind || "";
+    document.querySelectorAll("#kind button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === state.kind));
+    $("shift").value = OFFLINE.shift || ""; state.tf = {...(OFFLINE.tf || {})}; state.remView = OFFLINE.remView || "list";
+    setupAreas(); $("area").value = OFFLINE.area || "";
+    return;
+  }
   if (reset || !$("end").value || !ds.includes($("end").value)){ $("end").value = ""; preset(state.kind || "daily"); }
 }
 function period(){ const s = $("start").value, e = $("end").value; return !s || !e ? [] : siteDates().filter(d => d >= s && d <= e); }
@@ -852,6 +864,27 @@ function originalReportHtml(){
   h += `</div>\n`;
   return `<!DOCTYPE html>\n<html>\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n    <style>${ORIG_CSS}</style>\n    <title>${xmlEsc(siteName() + (curArea() ? " " + curArea() : ""))}</title>\n</head>\n<body>\n    <div class="container">\n${h}\n    </div>\n</body>\n</html>\n`;
 }
+// "Download report": the same interactive report, saved as one HTML file with only this site and the
+// chosen Start-End period inside it (fleet type, shift, group, list / gantt all keep working)
+function downloadLiveReport(){
+  const days = period(); if (!days.length) return;
+  const s = $("start").value, e = $("end").value, site = siteKey();
+  const inP = r => r.site === site && r.date >= s && r.date <= e;
+  const data = {fuel: DATA.fuel.filter(inP), util: DATA.util.filter(inP), tips: (DATA.tips || []).filter(inP),
+    site, sites: (DATA.sites || []).filter(x => x.key === site), staff: false, error: null, site_errors: {},
+    waiting: [], waiting_why: {}, read_at: DATA.read_at || ""};
+  const pressed = document.querySelector('#kind button[aria-pressed="true"]');
+  const saved = {start: s, end: e, kind: pressed ? pressed.dataset.k : "", shift: $("shift").value,
+    area: curArea(), tf: {...state.tf}, remView: state.remView,
+    made: new Date().toLocaleString("en-GB", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}).replace(/\//g, "-")};
+  const safe = o => JSON.stringify(o).replace(/</g, "\\u003c");
+  const a = PAGE_SRC.indexOf("window.__DATA = "), b = PAGE_SRC.indexOf("\nconst OFFLINE = window.__OFFLINE;");
+  if (a < 0 || b < 0) return downloadOriginalReport();
+  const html = PAGE_SRC.slice(0, a)
+    + `window.__DATA = ${safe(data)};\nwindow.__ME = ${safe({user: "", staff: false})};\nwindow.__OFFLINE = ${safe(saved)};`
+    + PAGE_SRC.slice(b) + "\n<style>html,body{overflow:auto!important}</style>\n</body>\n</html>\n";
+  saveFile(`${siteName()}${areaTag()} fleet report ${tag()}.html`, new Blob([html], {type: "text/html"}));
+}
 function downloadOriginalReport(){
   const b = $("download"), t = b.textContent;
   b.disabled = true; b.textContent = "Making report ...";
@@ -956,7 +989,7 @@ $("site").onchange = () => { try{ localStorage.setItem("site", $("site").value);
 $("shift").onchange = render;
 $("area").onchange = render;
 $("refresh").onclick = () => load(true);
-$("download").onclick = downloadOriginalReport;
+$("download").onclick = downloadLiveReport;
 $("csv").onclick = downloadExcel;
 window.addEventListener("resize", () => CHARTS.forEach(c => c.resize()));
 
@@ -972,6 +1005,10 @@ function showLogin(){
 }
 function showApp(me){
   $("login").hidden = true; $("app").hidden = false;
+  if (OFFLINE){
+    ["sitepick", "refresh", "logout", "user", "download"].forEach(id => { const x = $(id); if (x) x.hidden = true; });
+    $("sitepick").style.display = "none";
+  }
   $("user").textContent = me.user;
   load(false);
 }
@@ -1035,7 +1072,7 @@ $("logout").onclick = async () => { await post("/api/logout", {}); DATA = {fuel:
   try{ const r = await fetch("/api/me"); if (r.ok) showApp(await r.json()); else showLogin(); }
   catch(e){ showLogin(); lmsg("The dashboard server is not reachable. Start it with START_DASHBOARD.bat."); }
 })();
-setInterval(() => { if (!$("app").hidden) load(false); }, 5 * 60 * 1000);
+if (!OFFLINE) setInterval(() => { if (!$("app").hidden) load(false); }, 5 * 60 * 1000);
 </script>
 <script>
 // inside Streamlit: make the frame exactly as tall as the report, so the whole page scrolls as one
