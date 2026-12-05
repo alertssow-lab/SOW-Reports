@@ -92,6 +92,7 @@ button,select,input{font:inherit;color:inherit}
 .rem-head h2{margin:0}
 .rem-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:22px;align-items:start}
 @media (max-width:900px){.rem-grid{grid-template-columns:1fr}}
+.rem-grid.gantt-on{grid-template-columns:minmax(0,1fr)}.rem-grid.gantt-on .rem-pie{display:none}   /* pie only with the List */
 .remark-desc li{margin:6px 0;color:var(--ink-2)}
 .empty{text-align:center;color:var(--ink-2);padding:34px 0}
 .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
@@ -612,7 +613,7 @@ function remarks(R, n){
   queue.push({id, opt: ganttOption(issues, period())});
   const pie = [...groupBy(issues, r => r.remark)].map(([k, a]) => ({name: k, value: a.length, itemStyle: {color: remarkHex(k)}})).sort((a, b) => b.value - a.value);
   queue.push({id: pid, opt: donutOption(pie, `${siteName()} issues`)});
-  h += `<div class="rem-grid"><div class="rem-main"><div id="rem-gantt"${g ? "" : " hidden"}><div class="chart gantt" id="${id}" style="height:${ganttHeight(issues, period())}px"></div></div>`;
+  h += `<div class="rem-grid${g ? " gantt-on" : ""}"><div class="rem-main"><div id="rem-gantt"${g ? "" : " hidden"}><div class="chart gantt" id="${id}" style="height:${ganttHeight(issues, period())}px"></div></div>`;
   const lis = [...groupBy(issues, r => r.remark)].sort((x, y) => x[0].localeCompare(y[0])).map(([rem, a]) => {
     const c = [...groupBy(a, r => r.fleet)].sort((x, y) => x[0] < y[0] ? -1 : 1);
     const names = isDaily() ? c.map(([f]) => f) : c.map(([f, gr]) => `${f} (${gr.length} shift${gr.length > 1 ? "s" : ""})`);
@@ -680,6 +681,8 @@ document.addEventListener("click", e => {
   state.remView = b.dataset.v;
   document.querySelectorAll("#remview button").forEach(x => x.setAttribute("aria-pressed", x === b));
   $("rem-gantt").hidden = state.remView !== "gantt"; $("rem-list").hidden = state.remView !== "list";
+  document.querySelectorAll(".rem-grid").forEach(x => x.classList.toggle("gantt-on", state.remView === "gantt"));
+  CHARTS.forEach(c => { if (c.getDom().closest("#remarks")) c.resize(); });
   CHARTS.forEach(c => { if ($("rem-gantt").contains(c.getDom())) c.resize(); });
 });
 
@@ -743,7 +746,7 @@ function nTrend(days, vals, name, colour, pct){
 // the small card on the right of each section: one day = Day vs Night shift, more days = day by day
 function nSide(){ return ""; }   // no extra graph beside the charts (no day-by-day line)
 // one day at a two-shift site: Day shift and Night shift charts side by side in one card
-const nPairs = () => isDaily() && twoShifts();
+const nPairs = () => twoShifts();   // daily, weekly and monthly: Day shift | Night shift
 function nPair(title, cap, rows, make){
   const only = $("shift").value, both = [["D", "Day shift"], ["N", "Night shift"]].filter(([sh]) => !only || sh === only);
   const cells = both.map(([sh, name]) => {
