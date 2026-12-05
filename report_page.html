@@ -358,7 +358,7 @@ function ganttOption(issues, days){
   const axisBase = {type: "time", min: t0, max: t1, interval: step, minInterval: step, maxInterval: step, splitLine: grid,
     axisLine: {lineStyle: {color: ink}}, axisTick: {show: true, lineStyle: {color: ink}}};
   const shiftName = v => (v - t0) % DAY === 0 ? "Day shift" : "Night shift";
-  return {
+  const opt = {
     animation: false, textStyle: {fontFamily: "DejaVu Sans, Segoe UI, Arial, sans-serif", color: ink},
     title: {text: title, left: "center", top: 4, textStyle: {fontSize: 17, fontWeight: "normal", color: ink}},
     legend: {orient: "vertical", right: legRight, top: legTop, z: 10, icon: "rect", itemWidth: 34, itemHeight: 12,
@@ -393,6 +393,18 @@ function ganttOption(issues, days){
       data: runs.filter(r => r.remark === k).map(r => [fleets.indexOf(r.fleet), r.s, r.e, r.fleet, r.remark])
     }))
   };
+  if (half){
+    // one day, two shifts: the axis is two halves, "Day shift" | "Night shift", with a line between them
+    const u = v => (v - t0) / (DAY / 2);
+    opt.series.forEach(se => se.data = se.data.map(d => [d[0], u(d[1]), u(d[2]), d[3], d[4]]));
+    const ax = (pos, extra) => ({type: "value", position: pos, min: 0, max: 2, interval: 0.5, splitLine: {show: false},
+      axisLine: {lineStyle: {color: ink}}, axisTick: {show: false},
+      axisLabel: {color: ink, fontSize: 14, fontWeight: 600, formatter: v => v === 0.5 ? "Day shift" : v === 1.5 ? "Night shift" : ""}, ...extra});
+    opt.xAxis = [ax("bottom", {name: "Shift", nameLocation: "middle", nameGap: 30, nameTextStyle: {fontSize: 14, color: ink}}), ax("top", {})];
+    opt.series[0].markLine = {silent: true, symbol: "none", label: {show: false}, lineStyle: {color: "#888", type: "dashed", width: 1.5}, data: [{xAxis: 1}]};
+    opt.tooltip = {formatter: p => `${esc(p.value[3])}<br>${esc(p.value[4])}<br>${iso(t0)} ${p.value[1] < 1 ? (p.value[2] > 1 ? "Day + Night shift" : "Day shift") : "Night shift"}`};
+  }
+  return opt;
 }
 function ganttHeight(issues, days){
   const n = new Set(issues.map(i => i.fleet)).size, many = (days.length > 10);
@@ -729,13 +741,7 @@ function nTrend(days, vals, name, colour, pct){
       areaStyle: {color: colour, opacity: .08}}]};
 }
 // the small card on the right of each section: one day = Day vs Night shift, more days = day by day
-function nSide(title, rows, key, colour, pct){
-  if (!isDaily()){
-    const ds = period(), vals = ds.map(d => { const a = rows.filter(r => r.date === d); return !a.length ? null : pct ? 100 * mean(a, key) : sum(a, key); });
-    return nCard(`${title} day by day`, pct ? "Average of the fleets on each day." : "Total of the fleets on each day.", nTrend(ds, vals, title, colour, pct));
-  }
-  return "";
-}
+function nSide(){ return ""; }   // no extra graph beside the charts (no day-by-day line)
 // one day at a two-shift site: Day shift and Night shift charts side by side in one card
 const nPairs = () => isDaily() && twoShifts();
 function nPair(title, cap, rows, make){
