@@ -92,6 +92,19 @@ button,select,input{font:inherit;color:inherit}
 .rem-head h2{margin:0}
 .rem-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:22px;align-items:start}
 @media (max-width:900px){.rem-grid{grid-template-columns:1fr}}
+.rem-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.rem-table th{background:#f8fafc;color:var(--ink-2);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+.rem-table th small{text-transform:none;letter-spacing:0;font-weight:600;color:var(--ink-3);margin-left:6px}
+.rem-table td{padding:12px 14px;vertical-align:top;border-bottom:1px solid var(--line)}
+.rem-table tr:last-child td{border-bottom:0}
+.rem-table td.issue{width:190px;border-left:5px solid var(--rc);background:color-mix(in srgb,var(--rc) 6%,#fff)}
+.rem-table td.issue b{display:block;font-size:14.5px;text-transform:capitalize;color:#101828}
+.rem-table td.issue span{color:var(--ink-2);font-size:12.5px;font-weight:600}
+.rem-fleets{display:flex;flex-wrap:wrap;gap:6px}
+.rem-fleets .fc{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:7px;font-size:12.5px;font-weight:700;color:#1d2939;
+  background:color-mix(in srgb,var(--rc) 9%,#fff);border:1px solid color-mix(in srgb,var(--rc) 28%,#fff);white-space:nowrap}
+.rem-fleets .fc i{font-style:normal;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--rc);color:#fff;font-size:11px;font-weight:800;display:inline-grid;place-items:center}
+@media (max-width:700px){.rem-table td.issue{width:auto}.rem-table tr{display:grid}}
 .rem-grid.gantt-on{grid-template-columns:minmax(0,1fr)}.rem-grid.gantt-on .rem-pie{display:none}   /* pie only with the List */
 .remark-desc li{margin:6px 0;color:var(--ink-2)}
 .empty{text-align:center;color:var(--ink-2);padding:34px 0}
@@ -614,12 +627,14 @@ function remarks(R, n){
   const pie = [...groupBy(issues, r => r.remark)].map(([k, a]) => ({name: k, value: a.length, itemStyle: {color: remarkHex(k)}})).sort((a, b) => b.value - a.value);
   queue.push({id: pid, opt: donutOption(pie, `${siteName()} issues`)});
   h += `<div class="rem-grid${g ? " gantt-on" : ""}"><div class="rem-main"><div id="rem-gantt"${g ? "" : " hidden"}><div class="chart gantt" id="${id}" style="height:${ganttHeight(issues, period())}px"></div></div>`;
-  const lis = [...groupBy(issues, r => r.remark)].sort((x, y) => x[0].localeCompare(y[0])).map(([rem, a]) => {
+  // a table: one row per issue, its fleet codes as boxes (weekly / monthly: the number = shifts with that issue)
+  const day = isDaily();
+  const trs = [...groupBy(issues, r => r.remark)].sort((x, y) => new Set(y[1].map(r => r.fleet)).size - new Set(x[1].map(r => r.fleet)).size || x[0].localeCompare(y[0])).map(([rem, a]) => {
     const c = [...groupBy(a, r => r.fleet)].sort((x, y) => x[0] < y[0] ? -1 : 1);
-    const names = isDaily() ? c.map(([f]) => f) : c.map(([f, gr]) => `${f} (${gr.length} shift${gr.length > 1 ? "s" : ""})`);
-    return `<li><span class="dot" style="background:${remarkHex(rem)}"></span>${esc(names.join(", "))} have <strong>${esc(rem)}</strong></li>`;
+    const boxes = c.map(([f, gr]) => `<span class="fc"${day ? "" : ` title="${esc(f)}: ${gr.length} shift${gr.length > 1 ? "s" : ""} with ${esc(rem)}"`}>${esc(f)}${day ? "" : `<i>${gr.length}</i>`}</span>`).join("");
+    return `<tr style="--rc:${remarkHex(rem)}"><td class="issue"><b>${esc(rem)}</b><span>${c.length} fleet${c.length > 1 ? "s" : ""}</span></td><td><div class="rem-fleets">${boxes}</div></td></tr>`;
   });
-  return h + `<ul class="remark-list" id="rem-list"${g ? " hidden" : ""}>${lis.join("")}</ul></div>
+  return h + `<div id="rem-list"${g ? " hidden" : ""}><table class="rem-table"><thead><tr><th>Issue</th><th>Fleet codes${day ? "" : "<small>the number is how many shifts had the issue</small>"}</th></tr></thead><tbody>${trs.join("")}</tbody></table></div></div>
     <div class="rem-pie"><div class="shift-title">Shifts with each remark</div><div class="chart" id="${pid}" style="height:320px"></div></div></div></section>`;
 }
 function build(){
