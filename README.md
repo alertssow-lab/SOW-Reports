@@ -2,8 +2,8 @@
 
 The same fleet report as the local dashboard, at a web link (`https://<name>.streamlit.app`).
 It reads the site sheets of **alerts@techscoutlabs.com** (filled every day by `RUN_DAILY_REPORT.bat`).
-Clients sign in with their company domain (`@somika.com`) or e-mail + a 6-digit code
-(sent from alerts@'s Gmail) and see only their own sites (`dashboard_access.json`).
+There is no sign-in: the link opens the dashboard straight away with every site.
+A link ending in `?site=KIMIN` opens only that site (no Site box).
 
 ## Never put these in GitHub
 `gsheet_oauth_client.json`, `gsheet_token.json`, `gsheet_sites.json`, `sow_credentials.txt`,
@@ -32,14 +32,7 @@ It prints the text (Google login + the 8 sheet ids). Copy it.
 4. Your link: `https://<app-name>.streamlit.app` – send it to clients.
 
 ## Later
-* Who sees what: edit `dashboard_access.json` on GitHub → the app updates itself.
+* The list of sites: `dashboard_access.json` on GitHub → the app updates itself.
 * New day's data shows within 5 minutes (Refresh: at once).
 * The page shows each site's newest 120 days.
-* A sign-in lasts 48 hours (`session_hours` in dashboard_access.json). It is kept in the page
-  address (`?s=...`), so reloading, reopening the tab or a bookmark stays signed in.
-  It is also remembered in the browser, so closing the tab and opening the plain link again
-  stays signed in (same person, same sites). Sign out ends it on that browser.
-  Do not forward an address with ?s=... : whoever opens it is signed in as you until it expires.
 * Free Streamlit apps sleep after some days without visitors; the first visit wakes it (about 30 s).
-* `domain_login: true` = anyone who types a listed domain sees that company's sites.
-  Safer: `"domain_login_except": ["techscoutlabs.com"]` or `"domain_login": false`.
