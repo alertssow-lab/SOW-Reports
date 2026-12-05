@@ -734,10 +734,19 @@ function nSide(title, rows, key, colour, pct){
     const ds = period(), vals = ds.map(d => { const a = rows.filter(r => r.date === d); return !a.length ? null : pct ? 100 * mean(a, key) : sum(a, key); });
     return nCard(`${title} day by day`, pct ? "Average of the fleets on each day." : "Total of the fleets on each day.", nTrend(ds, vals, title, colour, pct));
   }
-  if (pct) return "";
-  const items = [["D", "Day shift", NV.amber], ["N", "Night shift", NV.navy]].map(([s, n, c]) => ({name: n, value: r2(sum(rows.filter(r => r.shift === s), key)), itemStyle: {color: c}})).filter(x => x.value);
-  if (!twoShifts() || items.length < 1) return "";
-  return nCard(`${title} by shift`, "Day shift and night shift together.", nDonut(items, fmtN(sum(rows, key)), "total"));
+  return "";
+}
+// one day at a two-shift site: Day shift and Night shift charts side by side in one card
+const nPairs = () => isDaily() && twoShifts();
+function nPair(title, cap, rows, make){
+  const only = $("shift").value, both = [["D", "Day shift"], ["N", "Night shift"]].filter(([sh]) => !only || sh === only);
+  const cells = both.map(([sh, name]) => {
+    const opt = make(rows.filter(r => r.shift === sh));
+    let body = `<div class="not-utilized">Not utilized</div>`;
+    if (opt){ const id = "c" + Math.random().toString(36).slice(2, 9); queue.push({id, opt}); body = `<div class="chart" id="${id}" style="height:340px"></div>`; }
+    return `<div><div class="shift-title">${name}</div>${body}</div>`;
+  }).join("");
+  return `<section class="ncard "><h3>${title}</h3><p class="cap">${cap}</p><div class="shifts${both.length === 1 ? " one" : ""}">${cells}</div></section>`;
 }
 function nSection(n, title, text, main, side){
   return `<div class="sec"><h2>${n}. ${title}</h2><p>${text}</p></div><div class="grid">${side ? main.replace('class="ncard ', 'class="ncard span2 ') : main.replace('class="ncard ', 'class="ncard span3 ')}${side}</div>`;
@@ -766,14 +775,17 @@ function buildNew(){
     nTile(NV.amber, ICON.burn, "Average burn", fmtN(eh ? ec / eh : null, 1), "l/hr", "litres per engine hour") +
     nTile(NV.green, ICON.gauge, "Utilization", fmtN(u, 0), "%", u == null ? "" : u >= 70 ? "Good" : u >= 40 ? "Medium" : "Low") +
     nTile(NV.violet, ICON.truck, "Fleets working", fmtN(active), `of ${fmtN(fleetsOf(t))}`, esc(t)) +
-    nTile(NV.red, ICON.alert, "Fleets with issues", fmtN(issueFleets.size), "", issueFleets.size ? "see the end of the page" : "all good");
+    nTile(NV.red, ICON.alert, "Fleets with issues", fmtN(issueFleets.size), "", issueFleets.size ? "see Remarks below" : "all good");
   if (tips && R.tipsAll.length) h += nTile(NV.teal, ICON.trips, "Total trips", fmtN(sum(R.tipsAll, "trips")), "", `${fmtN(sum(R.tipsAll, "bcm"))} BCM`);
   h += `</div>`;
 
   let n = 0;
   // 1. Consumption
-  const cp = perFleet(R.fuel, g => ({c: sum(g, "cons"), l: mean(g, "lphr")})).sort((a, b) => b.c - a.c);
+  const consP = a => perFleet(a, g => ({c: sum(g, "cons"), l: mean(g, "lphr")})).sort((a, b) => b.c - a.c);
+  const consO = cp => cp.length ? nCombo(cp.map(r => r.fleet), cp.map(r => r.c), "Litres", NV.blue, cp.map(r => r.l), "l/hr") : null;
+  const cp = consP(R.fuel);
   h += nSection(++n, "Consumption", "Litres used by each fleet, and litres per engine hour.",
+    cp.length && nPairs() ? nPair(`Fuel used by each ${esc(t)}`, "Bars: litres used. Line: litres per hour.", R.fuel, a => consO(consP(a))) :
     cp.length ? nCard(`Fuel used by each ${esc(t)}`, "Bars: litres used. Line: litres per hour.", nCombo(cp.map(r => r.fleet), cp.map(r => r.c), "Litres", NV.blue, cp.map(r => r.l), "l/hr"))
       : nEmpty(`Fuel used by each ${esc(t)}`, t === BOWSER ? "The diesel bowser fills the other fleets, so its fuel is not counted here." : "No fuel consumption without remarks in these days."),
     cp.length ? nSide("Fuel used", R.fuel, "cons", NV.blue, false) : "");
@@ -787,27 +799,23 @@ function buildNew(){
   if (tips && R.tipsAll.length){   // only fleet types that make trips (e.g. dump trucks)
     const tp = perFleet(R.tips, g => ({n: sum(g, "trips"), tph: mean(g, "tph"), b: sum(g, "bcm"), bph: mean(g, "bph")}));
     const byTrips = tp.slice().sort((a, b) => b.n - a.n), byBcm = tp.slice().sort((a, b) => b.b - a.b);
+    const tpP = a => perFleet(a, g => ({n: sum(g, "trips"), tph: mean(g, "tph"), b: sum(g, "bcm"), bph: mean(g, "bph")}));
+    const tripsO = a => { const x = tpP(a).sort((p, q) => q.n - p.n); return x.length ? nCombo(x.map(r => r.fleet), x.map(r => r.n), "Trips", NV.teal, x.map(r => r.tph), "Trips per hour") : null; };
+    const bcmO = a => { const x = tpP(a).sort((p, q) => q.b - p.b); return x.length ? nCombo(x.map(r => r.fleet), x.map(r => r.b), "BCM", NV.violet, x.map(r => r.bph), "BCM per hour") : null; };
     h += nSection(++n, "Trips", "Trips made by each fleet, and trips per hour.",
+      tp.length && nPairs() ? nPair(`Trips of each ${esc(t)}`, "Bars: trips. Line: trips per hour.", R.tips, tripsO) :
       tp.length ? nCard(`Trips of each ${esc(t)}`, "Bars: trips. Line: trips per hour.", nCombo(byTrips.map(r => r.fleet), byTrips.map(r => r.n), "Trips", NV.teal, byTrips.map(r => r.tph), "Trips per hour"))
         : nEmpty(`Trips of each ${esc(t)}`, "This fleet type has no trips in these days."),
       tp.length ? nSide("Trips", R.tips, "trips", NV.teal, false) : "");
     h += nSection(++n, "Production", "BCM moved by each fleet, and BCM per hour.",
+      tp.length && nPairs() ? nPair(`BCM of each ${esc(t)}`, "Bars: BCM. Line: BCM per hour.", R.tips, bcmO) :
       tp.length ? nCard(`BCM of each ${esc(t)}`, "Bars: BCM. Line: BCM per hour.", nCombo(byBcm.map(r => r.fleet), byBcm.map(r => r.b), "BCM", NV.violet, byBcm.map(r => r.bph), "BCM per hour"))
         : nEmpty(`BCM of each ${esc(t)}`, "This fleet type has no production in these days."),
       tp.length ? nSide("BCM", R.tips, "bcm", NV.violet, false) : "");
   }
-  // fleets to check
-  h += `<div class="sec"><h2>${++n}. Fleets to check</h2><p>${esc(plural(t))} with an issue. Their rows are left out of the charts above.</p></div><div class="grid"><section class="ncard span3">`;
-  if (!issueRows.length) h += `<div class="allgood">${ICON.gauge} No ${esc(t)} had an issue ${isDaily() ? "this day" : "in these days"}.</div>`;
-  else {
-    const rems = [...new Set(issueRows.map(r => r.remark))].sort();
-    h += `<div class="legend">${rems.map(r => `<span><span class="dot" style="background:${remarkHex(r)}"></span>${esc(r)}</span>`).join("")}${isDaily() ? "" : "<span>· the number is how many shifts had the issue</span>"}</div><div class="badges">` +
-      [...groupBy(issueRows, r => r.fleet)].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([f, a]) =>   // one tag per fleet
-        `<div class="badge">${esc(f)} ` + [...groupBy(a, r => r.remark)].sort((x, y) => x[0].localeCompare(y[0])).map(([rem, g]) =>
-          `<span><i style="background:${remarkHex(rem)}"></i> ${esc(rem)}${isDaily() ? "" : ` · ${g.length}`}</span>`).join("") + `</div>`
-      ).join("") + `</div>`;
-  }
-  return h + `</section></div></div>`;
+  // remarks of ALL fleets (the fleet-type buttons do not change them): list or gantt chart + pie, as in Classic
+  h += remarks(R0, ++n);
+  return h + `</div>`;
 }
 document.addEventListener("click", e => {
   const c = e.target.closest(".nv .chip"); if (!c) return;
