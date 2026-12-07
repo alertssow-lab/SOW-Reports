@@ -10,7 +10,7 @@
 <style id="theme-css">
 :root{
   --bg:#eef1f6; --card:#ffffff; --ink:#101828; --ink-2:#475467; --ink-3:#98a2b3; --line:#e4e7ec;
-  --brand:#13233a; --blue:#4472C4; --green:#9BBB59; --cyan:#00B0F0; --focus:#2563eb;
+  --brand:#0b1a30; --blue:#4472C4; --green:#9BBB59; --cyan:#00B0F0; --focus:#2563eb;
   --radius:14px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.10);
   --font:"Nunito Sans","Segoe UI",-apple-system,Roboto,Arial,sans-serif;
 }
@@ -30,20 +30,21 @@ button,select,input{font:inherit;color:inherit}
 .tabs{display:inline-flex;background:rgba(255,255,255,.08);border-radius:9px;padding:3px;gap:2px}
 .tabs a{color:rgba(255,255,255,.8);text-decoration:none;padding:5px 14px;border-radius:7px;font-size:13.5px;font-weight:600}
 .tabs a[aria-current=page]{background:#fff;color:var(--brand)}
-.topbar label{display:flex;align-items:center;gap:7px;font-size:13px;color:rgba(255,255,255,.72)}
+.topbar label{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:#fff}
 .topbar select,.topbar input{background:#fff;color:var(--ink);border:0;border-radius:8px;padding:6px 9px;font-size:13.5px}
-.seg{display:inline-flex;background:rgba(255,255,255,.08);border-radius:9px;padding:3px;gap:2px}
-.seg button{background:transparent;color:rgba(255,255,255,.8);border:0;padding:5px 12px;border-radius:7px;cursor:pointer;font-size:13px;font-weight:600}
+.seg{display:inline-flex;background:#1d3050;border:1px solid #34507a;border-radius:10px;padding:3px;gap:2px}
+.seg button{background:transparent;color:#fff;border:0;padding:5px 12px;border-radius:7px;cursor:pointer;font-size:13px;font-weight:600}
+.seg button:hover{background:#2a4369}
 .seg button[aria-pressed=true]{background:#fff;color:var(--brand)}
 .btn{background:#fff;color:var(--brand);border:0;border-radius:8px;padding:7px 13px;font-weight:700;cursor:pointer;font-size:13px}
 .btn.ghost{background:transparent;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .btn:disabled{opacity:.6;cursor:wait}
 .topbar{justify-content:space-between;padding:12px 22px}
-.tgroup{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:rgba(255,255,255,.06);border-radius:11px;padding:6px 12px}
+.tgroup{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:#16263f;border:1px solid #2b4466;border-radius:11px;padding:6px 12px}
 .tgroup.actions{background:none;padding:0}
 .btn.excel{background:#21a366;color:#fff}
 .topbar label select,.topbar label input{min-width:130px}
-.topbar .right{margin-left:0;display:flex;align-items:center;gap:12px;font-size:13px;color:rgba(255,255,255,.72)}
+.topbar .right{margin-left:0;display:flex;align-items:center;gap:12px;font-size:13px;color:#dbe4f0}
 .topbar .who{color:#fff;font-weight:600}
 
 /* page */
@@ -173,14 +174,20 @@ html,body{overflow:hidden}
 .nv .chip:hover{border-color:#a5b4fc}
 .nv .chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .nv .chip small{opacity:.7;font-weight:700;margin-left:4px}
-.nv .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:22px}
-.nv .tile{background:#fff;border-radius:var(--r);padding:16px 18px;box-shadow:var(--shadow);border-top:4px solid var(--c);display:flex;gap:14px;align-items:center}
-.nv .tile .ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff)}
+.nv .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1px;background:#d0d5dd;border:1px solid #d0d5dd;border-radius:12px;overflow:hidden;margin-bottom:22px}
+.nv .tile{background:#fff;padding:20px 22px;display:flex;gap:14px;align-items:center;min-height:96px}
+.nv .tile .ic{flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;color:#475467;background:#f2f4f7}
 .nv .tile .ic svg{width:22px;height:22px}
 .nv .tile .l{font-size:13px;font-weight:700;color:var(--ink-2)}
-.nv .tile .v{font-size:clamp(20px,1.9vw,27px);font-weight:800;line-height:1.15;white-space:nowrap}
+.nv .tile .v{font-size:clamp(20px,1.9vw,27px);font-weight:800;line-height:1.15;white-space:nowrap;color:#101828}
 .nv .tile .v small{font-size:13px;font-weight:700;color:var(--ink-2);margin-left:4px}
 .nv .tile .h{font-size:12px;color:var(--ink-3);margin-top:1px}
+/* (i) note */
+.info{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:50%;border:1.5px solid #98a2b3;color:#475467;
+  font:700 11px/1 Georgia,serif;font-style:italic;cursor:help;vertical-align:2px}
+.info .tip{display:none;position:absolute;left:50%;top:24px;transform:translateX(-50%);z-index:30;width:300px;background:#101828;color:#fff;
+  font:400 12.5px/1.5 var(--font);font-style:normal;text-align:left;padding:10px 12px;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.info:hover .tip,.info:focus .tip{display:block}
 .nv .sec{display:flex;align-items:baseline;gap:12px;margin:6px 4px 12px}
 .nv .sec h2{margin:0;font-size:20px;font-weight:800}
 .nv .sec p{margin:0;color:var(--ink-2);font-size:13.5px}
@@ -339,7 +346,7 @@ function ganttOption(issues, days){
   const t0 = new Date(days[0] + "T00:00:00").getTime(), t1 = new Date(days.at(-1) + "T00:00:00").getTime() + DAY;
   const span = Math.round((t1 - t0) / DAY);
   const COL = {"sensor issue": "#e31a4f", "idling": "#f5d50c", "network issue": "#0a7cc1", "ignition issue": "#f47b20", "tip sensor issue": "#7f56d9"};
-  const colour = k => COL[k] || "#7f8c8d";
+  const colour = remarkHex;   // the same colours as the pie chart and the table
   const half = one && twoShifts();
   const step = half ? DAY / 2 : DAY;                        // one day on a two-shift site: Day / Night halves
   const slot = i => new Date(i.date + "T00:00:00").getTime() + (half && i.shift === "N" ? DAY / 2 : 0);
@@ -618,8 +625,8 @@ function remarks(R, n){
   const issues = [...R.remarked, ...R.tipsRem];
   let h = `<section class="card" id="remarks"><div class="sec-head rem-head"><h2>${n}. Remarks</h2>`;
   if (!issues.length) return h + `</div><p>No fleet had an issue in ${isDaily() ? "this day" : "these days"}.</p></section>`;
-  const g = state.remView === "gantt";
-  h += `<div class="lseg" id="remview" role="group" aria-label="Show remarks as"><button type="button" data-v="gantt" aria-pressed="${g}">Gantt chart</button><button type="button" data-v="list" aria-pressed="${!g}">List</button></div></div>`;
+  const g = !isDaily() && state.remView === "gantt";   // one day: the list only (no gantt chart)
+  h += isDaily() ? "</div>" : `<div class="lseg" id="remview" role="group" aria-label="Show remarks as"><button type="button" data-v="gantt" aria-pressed="${g}">Gantt chart</button><button type="button" data-v="list" aria-pressed="${!g}">List</button></div></div>`;
   h += `<p><strong>Note:</strong> Some fleets have sensor issues. Engineers are advised to check the following fleets. Their rows are left out of the charts above.</p>`;
   const nf = new Set(issues.map(i => i.fleet)).size, id = "c" + Math.random().toString(36).slice(2, 9);
   const pid = "c" + Math.random().toString(36).slice(2, 9);
@@ -706,7 +713,7 @@ document.addEventListener("click", e => {
 const NV = {blue: "#3b5bdb", navy: "#13233a", teal: "#0f9f8f", amber: "#e8a33d", slate: "#94a3b8", green: "#2f9e6b", red: "#d9534f", violet: "#7048e8"};
 const utilColour = v => v >= 70 ? NV.green : v >= 40 ? NV.amber : NV.red;
 function nTile(c, icon, label, value, unit, hint){
-  return `<div class="tile" style="--c:${c}"><div class="ic" aria-hidden="true">${icon}</div><div><div class="l">${label}</div>
+  return `<div class="tile"><div class="ic" aria-hidden="true">${icon}</div><div><div class="l">${label}</div>
     <div class="v">${value}${unit && value !== "–" ? `<small>${unit}</small>` : ""}</div>${hint ? `<div class="h">${hint}</div>` : ""}</div></div>`;
 }
 function nCard(title, cap, opt, cls = "", h = 340){
@@ -818,7 +825,10 @@ function buildNew(){
   h += nSection(++n, "Utilization", `How busy each fleet was. <span class="dot" style="background:${NV.green}"></span>70% or more &nbsp;<span class="dot" style="background:${NV.amber}"></span>40–70% &nbsp;<span class="dot" style="background:${NV.red}"></span>under 40%`,
     up.length ? nCard(`Utilization of each ${esc(t)}`, "Bars: utilization. Line: engine hours.", nCombo(up.map(r => r.fleet), up.map(r => r.u), "Utilization", utilColour, up.map(r => r.e), "Engine hours", "%"))
       : nEmpty(`Utilization of each ${esc(t)}`, "No fleet was utilized in these days."),
-    up.length ? (isDaily() ? nCard("Average utilization", `All ${esc(plural(t))} together.`, nGauge(u)) : nSide("Utilization", R.util, "util", NV.green, true)) : "");
+    up.length ? (isDaily() ? nCard(`Average utilization<span class="info" tabindex="0" aria-label="How it is worked out">i<span class="tip">
+      <b>How it is worked out</b><br>For each ${esc(t)}: utilization = engine hours ÷ available hours (from the Fleet Availability Report), at most 150%.
+      A ${esc(t)} with no engine hours counts as 0%.<br>The average is all ${esc(plural(t))} added together ÷ the number of ${esc(plural(t))} (${fmtN(up.length)} this day).<br>
+      Red: under 40% · Orange: 40–70% · Green: 70% or more.</span></span>`, `All ${esc(plural(t))} together.`, nGauge(u)) : nSide("Utilization", R.util, "util", NV.green, true)) : "");
   // 3. Trips and 4. Production (sites with tips)
   if (tips && R.tipsAll.length){   // only fleet types that make trips (e.g. dump trucks)
     const tp = perFleet(R.tips, g => ({n: sum(g, "trips"), tph: mean(g, "tph"), b: sum(g, "bcm"), bph: mean(g, "bph")}));
