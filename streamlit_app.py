@@ -37,6 +37,7 @@ st.markdown("""<style>
 [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display:none}
 iframe[title="st.iframe"], [data-testid="stIFrame"] {width:100% !important; border:0}
 .sow-brand {display:flex;align-items:center;gap:10px;font:800 19px "Segoe UI",Arial,sans-serif;color:#13233a;margin:2px 0 4px}
+.st-key-site_choice {width:225px !important;max-width:225px;margin-left:auto}   /* site box: just wide enough for the longest name */
 .st-key-refresh button {width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:0;color:#475467;background:transparent}
 .st-key-refresh button:hover {background:#eef1f6;color:#101828}
 .st-key-refresh button span, .st-key-refresh button p {font-size:26px !important;line-height:1 !important}
