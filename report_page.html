@@ -204,6 +204,22 @@ html,body{overflow:hidden}
 .nv .allgood{display:flex;align-items:center;gap:12px;padding:16px;border-radius:12px;background:#f0fdf4;color:#166534;font-weight:700}
 .nv .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--ink-2);margin-top:4px}
 @media (max-width:1100px){.nv .grid{grid-template-columns:1fr}.nv .ncard.span2,.nv .ncard.span3{grid-column:auto}}
+/* ===== Fuel drop cards ===== */
+.fd-sum{margin:2px 0 14px;font-size:15px;color:var(--ink-2)}
+.fd-sum b{color:#d92d20;font-size:17px}
+.fd-none{padding:14px 16px;border-radius:12px;background:#f0fdf4;color:#166534;font-weight:700}
+.fd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.fd-card{border:1px solid var(--line);border-left:5px solid #d92d20;border-radius:12px;padding:14px 16px;background:var(--card)}
+.fd-card.pump{border-left-color:#f59e0b}
+.fd-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.fd-top b{display:block;font-size:16px;color:var(--ink)}
+.fd-top span{font-size:12.5px;color:var(--ink-3)}
+.fd-l{font-size:24px;font-weight:800;color:#d92d20;text-align:right;white-space:nowrap;line-height:1.1}
+.fd-card.pump .fd-l{color:#b54708}
+.fd-l small{display:block;font-size:11.5px;font-weight:700;color:var(--ink-3)}
+.fd-card ul{list-style:none;margin:10px 0 0;padding:0;font-size:13.5px;color:var(--ink-2)}
+.fd-card li{padding:3px 0}
+.fd-card li i{font-style:normal;display:inline-block;width:52px;font-weight:700;color:var(--ink-3);font-size:12px;text-transform:uppercase}
 /* ===== Fuel drop (FPAS) ===== */
 .fp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:6px 0 18px}
 .fp-kpis div{background:var(--card);padding:14px 18px}
@@ -229,6 +245,7 @@ html,body{overflow:hidden}
 
 /* ===== dark mode: follows the computer's setting (user 08-12-2026) ===== */
 @media (prefers-color-scheme: dark){
+:root:not([data-theme=light]) .fd-none{background:#12261b;color:#86efac}
 :root:not([data-theme=light]) .ic.blue{background:rgba(68,114,196,.18);color:#8db4ff}
 :root:not([data-theme=light]) .ic.green{background:rgba(93,127,43,.22);color:#b5d98a}
 :root:not([data-theme=light]) .ic.cyan{background:rgba(2,132,199,.2);color:#7dd3fc}
@@ -271,6 +288,7 @@ html,body{overflow:hidden}
 :root[data-theme=dark] .ic.red{background:rgba(180,35,24,.22);color:#fca5a5}
 :root[data-theme=dark] .ic.violet{background:rgba(105,65,198,.24);color:#c4b5fd}
 :root[data-theme=dark] .btn.excel{background:#21a366;color:#fff}
+:root[data-theme=dark] .fd-none{background:#12261b;color:#86efac}
 :root[data-theme=light]{color-scheme:light}
 </style>
 </head>
@@ -699,83 +717,47 @@ function fpasRows(){
           drop: (DATA.drop || []).filter(r => r.site === site && days.has(r.date))};
 }
 function fpasSection(n){
+  // Simple view for everyone (user 08-12-2026): only the fuel drops, one card each, with times.
   const {disp, drop} = fpasRows();
   if (!disp.length && !drop.length){
-    // the FPAS sheet could not be found / read: say so here instead of nothing
-    return DATA.fpas_note ? `<section class="card" id="fpas"><div class="rem-head"><h2>${n}. Fuel drop (FPAS)</h2></div>
+    return DATA.fpas_note ? `<section class="card" id="fpas"><div class="rem-head"><h2>${n}. Fuel drop</h2></div>
       <div class="fp-ok" style="background:#fffaeb;color:#93370d">${esc(DATA.fpas_note)}</div></section>` : "";
   }
-  const alert = 1, day = isDaily();
+  const day = isDaily(), key = t => String(t || "").split(/\s+/).join(" ").toLowerCase();
   const flagged = drop.filter(r => r.result === "Fuel drop").sort((a, b) => (b.missing || 0) - (a.missing || 0));
-  const checked = drop.filter(r => r.result === "Fuel drop" || r.result === "OK");
-  const notChecked = drop.filter(r => r.result.startsWith("Not checked"));
-  const noSensor = drop.filter(r => r.result === "No tank sensor");
-  const meter = disp.filter(r => r.diff != null && Math.abs(r.diff) > alert).sort((a, b) => a.at < b.at ? -1 : 1);
-  const unrecorded = meter.filter(r => r.diff > 0);
-  const info = `<span class="info" tabindex="0" aria-label="How it is worked out">i<span class="tip"><b>Fuel drop in the tank</b><br>
-    Missing = FPAS dispensed − (Fuel at End − Fuel at Start) − engine hours × normal burn. Shown as a fuel drop from 10 L and 10% of the fuel dispensed.<br><br>
-    <b>Pump meter (Diff)</b><br>Diff = Totalizer now − Totalizer of the bowser's previous fill − Dispensed Fuel now. About 0 is normal;
-    a positive Diff is fuel that left the pump with no fleet recorded.</span></span>`;
-  let h = `<section class="card" id="fpas"><div class="rem-head"><h2>${n}. Fuel drop (FPAS)${info}</h2></div>
-    <p class="fp-cap">From the FPAS dispensing data: fuel given to each fleet compared with its own tank, and the pump's meter. All fleet types and shifts.</p>`;
-  const lt = v => `${fmtN(v, 0)}<small>L</small>`;
-  h += `<div class="fp-kpis">
-    <div><span>FPAS dispensed</span><b>${lt(sum(disp, "litres"))}</b><em>${fmtN(disp.length)} fill${disp.length === 1 ? "" : "s"}</em></div>
-    <div class="${flagged.length ? "bad" : ""}"><span>Missing in fleet tanks</span><b>${lt(sum(flagged, "missing"))}</b><em>${flagged.length} fleet${flagged.length === 1 ? "" : "s"} with fuel drop</em></div>
-    <div class="${unrecorded.length ? "bad" : ""}"><span>Left the pump unrecorded</span><b>${lt(sum(unrecorded, "diff"))}</b><em>${unrecorded.length} meter gap${unrecorded.length === 1 ? "" : "s"} (Diff)</em></div>
-    <div><span>Not checked</span><b>${fmtN(notChecked.length)}</b><em>sensor issue / tank reads 0</em></div>
-    <div><span>No tank sensor</span><b>${lt(sum(noSensor, "disp"))}</b><em>generators, master tags, subcontractors</em></div></div>`;
-
-  // chart: dispensed vs missing, every fleet whose tank was checked
-  const byFleet = [...groupBy(checked, r => r.fleet)].map(([f, a]) => ({fleet: f, disp: sum(a, "disp"), miss: sum(a.filter(r => r.result === "Fuel drop"), "missing")}))
-    .sort((a, b) => b.miss - a.miss || b.disp - a.disp);
-  const pie = [["Reached the tank", r2(sum(checked, "disp") - sum(flagged, "missing")), "#2f9e6b"], ["Missing in the tank", r2(sum(flagged, "missing")), "#d92d20"],
-               ["Not checked", r2(sum(notChecked, "disp")), "#f0b429"], ["No tank sensor", r2(sum(noSensor, "disp")), "#98a2b3"]]
-    .filter(x => x[1] > 0).map(([name, value, c]) => ({name, value, itemStyle: {color: c}}));
-  h += `<div class="fp-grid"><div><div class="fp-sub">FPAS fuel vs the fleet's tank</div><p class="fp-cap">Grey: litres FPAS gave the fleet. Red: litres its tank did not show.</p>`;
-  if (byFleet.length){
-    const id = "c" + Math.random().toString(36).slice(2, 9);
-    queue.push({id, opt: {animation: false, textStyle: {fontFamily: FONT}, tooltip: {trigger: "axis", axisPointer: {type: "shadow"}, valueFormatter: v => fmtN(v, 1) + " L"},
-      legend: {top: 0, right: 0, icon: "roundRect", itemWidth: 12, itemHeight: 8},
-      grid: {left: 8, right: 8, top: 30, bottom: 6, containLabel: true},
-      xAxis: {type: "category", data: byFleet.map(r => r.fleet), axisTick: {show: false}, axisLabel: {interval: 0, rotate: byFleet.length > 6 ? 35 : 0, fontSize: 11, color: "#475467"}},
-      yAxis: {type: "value", name: "Litres", splitLine: {lineStyle: {color: "#f0f2f5"}}},
-      series: [{name: "FPAS dispensed", type: "bar", barMaxWidth: 30, itemStyle: {color: "#98a2b3", borderRadius: [5, 5, 0, 0]}, data: byFleet.map(r => r2(r.disp)),
-                label: {show: byFleet.length <= 14, position: "top", fontSize: 10.5, color: "#475467", formatter: p => fmtN(p.value, 0)}},
-               {name: "Missing in the tank", type: "bar", barMaxWidth: 30, itemStyle: {color: "#d92d20", borderRadius: [5, 5, 0, 0]}, data: byFleet.map(r => r2(r.miss) || null),
-                label: {show: true, position: "top", fontSize: 10.5, fontWeight: 700, color: "#b42318", formatter: p => p.value ? fmtN(p.value, 0) : ""}}]}});
-    h += `<div class="chart" id="${id}" style="height:330px"></div>`;
-  } else h += `<p class="empty">No FPAS fleet had a tank reading to check.</p>`;
-  h += `</div><div><div class="fp-sub">Where the FPAS fuel went</div><p class="fp-cap">All litres dispensed in these days.</p>`;
-  if (pie.length){
-    const id = "c" + Math.random().toString(36).slice(2, 9);
-    queue.push({id, opt: {animation: false, textStyle: {fontFamily: FONT}, tooltip: {trigger: "item", formatter: p => `${esc(p.name)}: <b>${fmtN(p.value, 0)} L</b> (${p.percent}%)`},
-      legend: {bottom: 0, icon: "circle", itemWidth: 9},
-      title: {text: fmtN(sum(disp, "litres"), 0), subtext: "litres", left: "center", top: "34%", textStyle: {fontSize: 22, fontWeight: 800}, subtextStyle: {fontSize: 12}, itemGap: 2},
-      series: [{type: "pie", radius: ["54%", "76%"], center: ["50%", "44%"], label: {show: false}, itemStyle: {borderColor: "#fff", borderWidth: 2}, data: pie}]}});
-    h += `<div class="chart" id="${id}" style="height:330px"></div>`;
+  // pump: fuel that left the bowser with no fleet recorded, between two fills
+  const byBowser = [...groupBy(disp.slice().sort((a, b) => a.at < b.at ? -1 : 1), r => r.bowser)];
+  const pump = [];
+  for (const [, rows] of byBowser) rows.forEach((r, i) => {
+    if (r.diff != null && r.diff > 1) pump.push({...r, prev: i ? rows[i - 1] : null});
+  });
+  const lost = sum(flagged, "missing") + sum(pump, "diff");
+  const when = r => (day ? "" : fmtD(r.date) + " ") + r.time;
+  const fillsOf = r => disp.filter(x => key(x.fleet) === key(r.fleet) && x.date === r.date).sort((a, b) => a.at < b.at ? -1 : 1);
+  const info = `<span class="info" tabindex="0" aria-label="How it is worked out">i<span class="tip"><b>How a fuel drop is found</b><br>
+    FPAS records every time a bowser fills a fleet. If the fleet's own tank did not go up by that much (after allowing for the fuel its engine burned),
+    the missing litres are a fuel drop. A pump loss is fuel that went through the bowser's meter without being recorded for any fleet.</span></span>`;
+  let h = `<section class="card" id="fpas"><div class="rem-head"><h2>${n}. Fuel drop${info}</h2></div>`;
+  if (!flagged.length && !pump.length)
+    return h + `<div class="fd-none">No fuel drop found ${day ? "on this day" : "in these days"}. All fuel given by FPAS reached the tanks.</div></section>`;
+  h += `<p class="fd-sum"><b>${fmtN(lost, 0)} L</b> of fuel is missing ${day ? "on this day" : "in these days"}: `
+    + [flagged.length ? `${flagged.length} fleet${flagged.length > 1 ? "s" : ""}` : "", pump.length ? `${pump.length} at the pump` : ""].filter(Boolean).join(" and ") + ".</p>";
+  h += `<div class="fd-grid">`;
+  for (const r of flagged){
+    const fills = fillsOf(r);
+    const t = fills.length > 1 ? fills.map(f => `${f.time} (${fmtN(f.litres, 0)} L)`).join(", ") : fills.length ? fills[0].time : "";
+    h += `<div class="fd-card"><div class="fd-top"><div><b>${esc(r.fleet)}</b><span>${esc(r.type)}${day ? "" : " · " + fmtD(r.date)}</span></div>
+      <div class="fd-l">${fmtN(r.missing, 0)} L<small>missing</small></div></div>
+      <ul><li><i>Filled</i>${fmtN(r.disp, 0)} L by FPAS${t ? ` at ${t}` : ""}</li>
+      <li><i>Tank</i>${fmtN(r.start, 0)} L → ${fmtN(r.end, 0)} L in the ${esc((r.shift || "shift").toLowerCase())}</li></ul></div>`;
   }
-  h += `</div></div>`;
-
-  // tables
-  const tbl = (head, rowsHtml) => `<table class="fp-table"><thead><tr>${head.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
-  h += `<div class="fp-grid even"><div><div class="fp-sub">Fleets with fuel drop</div><p class="fp-cap">FPAS gave fuel, but the fleet's tank did not go up by that much.</p>`;
-  h += flagged.length ? tbl([...(day ? [] : ["Date"]), "Fleet", "Dispensed", "Tank", "Eng. hours", "Missing"], flagged.map(r =>
-      `<tr>${day ? "" : `<td>${fmtD(r.date)}</td>`}<td><b>${esc(r.fleet)}</b><br><span style="color:var(--ink-3)">${esc(r.type)}</span></td><td class="n">${fmtN(r.disp, 2)} L</td>
-       <td class="n">${fmtN(r.start, 0)} → ${fmtN(r.end, 0)} L</td><td class="n">${fmtN(r.hours, 2)}</td><td class="n red">${fmtN(r.missing, 1)} L</td></tr>`).join(""))
-    : `<div class="fp-ok">Every checked fleet's tank showed the FPAS fuel.</div>`;
-  h += `</div><div><div class="fp-sub">Pump meter check (Diff)</div><p class="fp-cap">The bowser's meter moved more or less than the fuel recorded.</p>`;
-  h += meter.length ? tbl(["When", "Bowser", "Next fill", "Diff"], meter.map(r =>
-      `<tr><td>${day ? "" : fmtD(r.date) + " "}${r.time}</td><td>${esc(r.bowser)}</td><td>${esc(r.fleet)}<br><span style="color:var(--ink-3)">${fmtN(r.litres, 2)} L</span></td>
-       <td class="n red">${r.diff > 0 ? "+" : ""}${fmtN(r.diff, 1)} L</td></tr>`).join(""))
-    : `<div class="fp-ok">The meters match the recorded fuel.</div>`;
-  h += `</div></div>`;
-  if (noSensor.length){
-    const ns = [...groupBy(noSensor, r => r.fleet)].map(([f, a]) => ({f, l: sum(a, "disp"), n: sum(a, "fills")})).sort((a, b) => b.l - a.l);
-    h += `<div class="fp-sub">FPAS fuel to machines with no tank sensor</div><p class="fp-cap">Cannot be checked against a tank; the number is how many fills.</p>
-      <div class="rem-fleets">${ns.map(x => `<span class="fc" style="--rc:#667085">${esc(x.f)} · ${fmtN(x.l, 0)} L<i>${fmtN(x.n)}</i></span>`).join("")}</div>`;
+  for (const r of pump){
+    h += `<div class="fd-card pump"><div class="fd-top"><div><b>${esc(r.bowser)}</b><span>pump / bowser${day ? "" : " · " + fmtD(r.date)}</span></div>
+      <div class="fd-l">${fmtN(r.diff, 0)} L<small>not recorded</small></div></div>
+      <ul><li><i>When</i>${r.prev ? `between ${when(r.prev)} and ${when(r)}` : `before ${when(r)}`}</li>
+      <li><i>Meter</i>${fmtN(r.diff, 0)} L more than recorded</li></ul></div>`;
   }
-  return h + `</section>`;
+  return h + `</div></section>`;
 }
 
 function remarks(R, n){
