@@ -36,16 +36,32 @@ st.markdown("""<style>
 .block-container {padding:0.6rem 0.9rem 0 0.9rem !important; max-width:100% !important}
 [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display:none}
 iframe[title="st.iframe"], [data-testid="stIFrame"] {width:100% !important; border:0}
-.sow-brand {display:flex;align-items:center;gap:10px;font:800 19px "Segoe UI",Arial,sans-serif;color:#13233a;margin:2px 0 4px}
+.sow-brand {display:flex;align-items:center;gap:10px;font:800 19px "Segoe UI",Arial,sans-serif;color:inherit;margin:2px 0 4px}
 .st-key-site_choice {margin-left:auto}
 .st-key-site_choice [data-baseweb="select"] > div {min-height:36px}
 [data-testid="stSelectboxVirtualDropdown"] {min-width:225px !important}   /* the open list fits every name */
 [data-testid="stSelectboxVirtualDropdown"] [role="listbox"], [data-testid="stSelectboxVirtualDropdown"] [role="option"] {width:auto !important;min-width:100% !important;white-space:nowrap}
-.st-key-refresh button {width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:0;color:#475467;background:transparent}
-.st-key-refresh button:hover {background:#eef1f6;color:#101828}
+.st-key-refresh button {width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:0;color:inherit;opacity:.75;background:transparent}
+.st-key-refresh button:hover {background:rgba(128,128,128,.18);opacity:1}
 .st-key-refresh button span, .st-key-refresh button p {font-size:26px !important;line-height:1 !important}
 .sow-brand span {width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#4472C4,#00B0F0);display:inline-grid;place-items:center;color:#fff;font-size:17px}
 </style>""", unsafe_allow_html=True)
+
+
+def page_theme():
+    """'dark' or 'light' as Streamlit shows it right now (it follows the computer unless
+    someone picked a theme in the app menu); None while not known yet."""
+    try:
+        t = st.context.theme.type
+        return t if t in ("dark", "light") else None
+    except Exception:
+        return None
+
+
+# the space around the report: the same background as the report in both themes
+_t = page_theme()
+st.markdown(f"<style>.stApp {{background:{'#0e1117' if _t == 'dark' else '#eef1f6' if _t == 'light' else 'inherit'}}}</style>",
+            unsafe_allow_html=True)
 
 
 # the order of the sites in the Site box (sites not listed here come after, A-Z)
@@ -278,7 +294,8 @@ def report_page():
             "error": None, "site_errors": {}, "waiting": [], "waiting_why": {}}
     me = {"user": "", "staff": False, "open": True}
     safe = lambda o: json.dumps(o, separators=(",", ":")).replace("</", "<\\/")
-    html = PAGE.replace("/*__DATA__*/null", safe(data)).replace("/*__ME__*/null", safe(me))
+    html = (PAGE.replace("/*__DATA__*/null", safe(data)).replace("/*__ME__*/null", safe(me))
+            .replace("/*__THEME__*/null", safe(page_theme())))   # the report uses Streamlit's own light / dark
     # starting height; the report then sets its own exact height (no inner scroll bar)
     est = 1700 + 900 * (2 + (2 if d["tips"] else 0))
     components.html(html, height=est, scrolling=False)
