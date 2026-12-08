@@ -33,7 +33,10 @@ DEMO_FILE = os.environ.get("SOW_DEMO_FILE")          # testing only: sheet value
 st.set_page_config(page_title="SoW Fleet report", page_icon="🚚", layout="wide", initial_sidebar_state="collapsed")
 st.markdown("""<style>
 #MainMenu, footer, header[data-testid="stHeader"] {visibility:hidden;height:0}
-.block-container {padding:0.6rem 0.9rem 0 0.9rem !important; max-width:100% !important}
+.block-container {padding:0.35rem 0.9rem 0 0.9rem !important; max-width:100% !important}
+/* the style-only blocks take no room (their spacing made an empty band above the header) */
+[data-testid="stElementContainer"]:has(style) {display:none}
+.stMainBlockContainer > div > [data-testid="stVerticalBlock"] {gap:0.45rem}
 [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display:none}
 iframe[title="st.iframe"], [data-testid="stIFrame"] {width:100% !important; border:0}
 .sow-brand {display:flex;align-items:center;gap:10px;font:800 19px "Segoe UI",Arial,sans-serif;color:inherit;margin:2px 0 4px}
@@ -62,6 +65,26 @@ def page_theme():
 _t = page_theme()
 st.markdown(f"<style>.stApp {{background:{'#0e1117' if _t == 'dark' else '#eef1f6' if _t == 'light' else 'inherit'}}}</style>",
             unsafe_allow_html=True)
+# the Site box: clearly visible on both backgrounds (Streamlit's theme when known, else the computer's)
+_LIGHT_BOX = "background:#ffffff !important;border:1px solid #c5ccd6 !important;color:#101828 !important"
+_DARK_BOX = "background:#1d242d !important;border:1px solid #5b6b80 !important;color:#f1f5f9 !important"
+_SEL = ['.st-key-site_choice [data-baseweb="select"] > div',          # older Streamlit
+        '.st-key-site_choice [data-testid="stSelectbox"] div:has(> input)']   # Streamlit 1.68: the box holds the text field
+_box_sel = ", ".join(_SEL)
+_txt_sel = ", ".join(f"{x} *" for x in _SEL)
+
+
+def _box_css(box, ink):
+    return f"{_box_sel} {{{box};border-radius:9px !important}} {_txt_sel} {{color:{ink} !important}}"
+
+
+if _t == "dark":
+    _css = _box_css(_DARK_BOX, "#f1f5f9")
+elif _t == "light":
+    _css = _box_css(_LIGHT_BOX, "#101828")
+else:
+    _css = _box_css(_LIGHT_BOX, "#101828") + "@media (prefers-color-scheme: dark){" + _box_css(_DARK_BOX, "#f1f5f9") + "}"
+st.markdown(f"<style>{_css}</style>", unsafe_allow_html=True)
 
 
 # the order of the sites in the Site box (sites not listed here come after, A-Z)
