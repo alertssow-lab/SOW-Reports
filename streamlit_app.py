@@ -37,7 +37,10 @@ st.markdown("""<style>
 [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display:none}
 iframe[title="st.iframe"], [data-testid="stIFrame"] {width:100% !important; border:0}
 .sow-brand {display:flex;align-items:center;gap:10px;font:800 19px "Segoe UI",Arial,sans-serif;color:#13233a;margin:2px 0 4px}
-.st-key-site_choice {width:225px !important;max-width:225px;margin-left:auto}   /* site box: just wide enough for the longest name */
+.st-key-site_choice {margin-left:auto}
+.st-key-site_choice [data-baseweb="select"] > div {min-height:36px}
+[data-testid="stSelectboxVirtualDropdown"] {min-width:225px !important}   /* the open list fits every name */
+[data-testid="stSelectboxVirtualDropdown"] [role="listbox"], [data-testid="stSelectboxVirtualDropdown"] [role="option"] {width:auto !important;min-width:100% !important;white-space:nowrap}
 .st-key-refresh button {width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:0;color:#475467;background:transparent}
 .st-key-refresh button:hover {background:#eef1f6;color:#101828}
 .st-key-refresh button span, .st-key-refresh button p {font-size:26px !important;line-height:1 !important}
@@ -156,7 +159,7 @@ def report_page():
     mine = all_sites()
     names = [SITE_NAMES.get(k, k) for k in mine]
     # brand on the left; site box (moderate width) and a round refresh icon on the right
-    top = st.columns([6.6, 2.0, 0.36], vertical_alignment="center")
+    top = st.columns([7, 2.0, 0.36], vertical_alignment="center", gap="small")
     top[0].markdown('<div class="sow-brand"><span>🚚</span>SoW Fleet</div>', unsafe_allow_html=True)
     if not mine:
         st.warning("No sites to show yet. Sites appear once their daily data has been written.")
@@ -166,6 +169,9 @@ def report_page():
         # the box keeps its own choice (key), so one click changes the site
         if st.session_state.get("site_choice") not in names:
             st.session_state.site_choice = names[0]
+        # the box hugs the chosen name (about 8.3 px a letter + the arrow)
+        w = int(len(st.session_state.site_choice) * 8.3 + 50)
+        st.markdown(f"<style>.st-key-site_choice{{width:{w}px !important;max-width:{w}px}}</style>", unsafe_allow_html=True)
         label = top[1].selectbox("Site", names, key="site_choice", label_visibility="collapsed")
         pick = mine[names.index(label)]
     if top[2].button(":material/refresh:", key="refresh", help="Refresh: read the Google Sheet again", type="tertiary"):
