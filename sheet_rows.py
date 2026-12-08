@@ -166,5 +166,6 @@ def shape_drop(rec):
                      "end": _num(r.get("Fuel at End")), "rise": _num(r.get("Tank rise")),
                      "hours": _num(r.get("Eng. Hours")), "lph": _num(r.get("Normal burn l/hr")),
                      "burn": _num(r.get("Normal burn")), "missing": _num(r.get("Missing")),
-                     "result": _text(r.get("Result")), "remark": _text(r.get("Report remark"))})
+                     "result": _text(r.get("Result")), "remark": _text(r.get("Report remark")),
+                     "when": _text(r.get("Drop time")), "graph": _text(r.get("Fuel graph"))})
     return rows

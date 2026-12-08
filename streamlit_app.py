@@ -320,7 +320,7 @@ def report_page():
     html = (PAGE.replace("/*__DATA__*/null", safe(data)).replace("/*__ME__*/null", safe(me))
             .replace("/*__THEME__*/null", safe(page_theme())))   # the report uses Streamlit's own light / dark
     # starting height; the report then sets its own exact height (no inner scroll bar)
-    est = 1700 + 900 * (2 + (2 if d["tips"] else 0))
+    est = 1200 + 700 * (2 + (2 if d["tips"] else 0))      # first guess only: the report sets its exact height
     components.html(html, height=est, scrolling=False)
     if d.get("fpas_note"):
         st.caption("⚠ " + d["fpas_note"])     # why the Fuel drop (FPAS) section is missing
