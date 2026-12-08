@@ -86,11 +86,32 @@ def google_session():
 
 
 def _values(sheet_id):
-    """The three tabs of a site's sheet, in one request (unformatted; real date cells as numbers)."""
+    """The tabs of a site's sheet (unformatted; real date cells as numbers):
+    fuel consumption, utlization, tips, FPAS, Fuel drop - missing tabs come back empty."""
     if DEMO_FILE:
         tabs = json.loads(Path(DEMO_FILE).read_text())[sheet_id]
         fix = lambda v: (dt.date.fromisoformat(v["__date"]) - dt.date(1899, 12, 30)).days if isinstance(v, dict) else v
-        return [[[fix(c) for c in row] for row in tabs.get(t, [])] for t in ("fuel consumption", "utlization", "tips")]
+        return [[[fix(c) for c in row] for row in tabs.get(t, [])]
+                for t in ("fuel consumption", "utlization", "tips", "FPAS", "Fuel drop")]
+    return _core_values(sheet_id) + _optional_values(sheet_id, ["FPAS", "Fuel drop"])
+
+
+def _optional_values(sheet_id, tabs):
+    """Tabs only some sites have (FPAS): [] when the tab does not exist."""
+    s = google_session()
+    url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values:batchGet"
+    params = {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER"}
+    out = []
+    for t in tabs:
+        try:
+            r = s.get(url, params={**params, "ranges": [f"'{t}'!A:Z"]})
+            out.append(r.json().get("valueRanges", [{}])[0].get("values", []) if r.status_code == 200 else [])
+        except Exception:
+            out.append([])
+    return out
+
+
+def _core_values(sheet_id):
     s = google_session()
     url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values:batchGet"
     params = {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER"}
@@ -108,15 +129,17 @@ def _values(sheet_id):
 @st.cache_data(ttl=CACHE_SECONDS, show_spinner=False, max_entries=12)
 def site_data(site):
     """One site's rows (newest MAX_DAYS days); read again after CACHE_SECONDS or on Refresh."""
-    fuel_v, util_v, tips_v = _values(sheet_ids()[site])
+    fuel_v, util_v, tips_v, fpas_v, drop_v = _values(sheet_ids()[site])
+    fpas, drop = sr.shape_fpas(sr._records(fpas_v)), sr.shape_drop(sr._records(drop_v))
     fuel, util, tips = (sr.shape_fuel(sr._records(fuel_v)), sr.shape_util(sr._records(util_v)), sr.shape_tips(sr._records(tips_v)))
     dates = sorted({r["date"] for r in fuel})
     if dates:
         first = (dt.date.fromisoformat(dates[-1]) - dt.timedelta(days=MAX_DAYS - 1)).isoformat()
-        fuel, util, tips = ([r for r in rows if r["date"] >= first] for rows in (fuel, util, tips))
-    for r in fuel + util + tips:
+        fuel, util, tips, fpas, drop = ([r for r in rows if r["date"] >= first] for rows in (fuel, util, tips, fpas, drop))
+    for r in fuel + util + tips + fpas + drop:
         r["site"] = site
-    return {"fuel": fuel, "util": util, "tips": tips, "read_at": dt.datetime.now().strftime("%d-%m-%Y %H:%M")}
+    return {"fuel": fuel, "util": util, "tips": tips, "fpas": fpas, "drop": drop,
+            "read_at": dt.datetime.now().strftime("%d-%m-%Y %H:%M")}
 
 
 def setup_problem():

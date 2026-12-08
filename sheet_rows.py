@@ -121,3 +121,50 @@ def shape_tips(rec):
             "sitename": _text(r.get("Site")),
         })
     return rows
+
+
+# ------------------------------------------------------------------ FPAS (user 08-12-2026)
+def _datetime(v):
+    """A DateTime cell (sheet date-time number or text) -> datetime or None."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if 20000 < v < 80000:
+            return dt.datetime(1899, 12, 30) + dt.timedelta(seconds=round(float(v) * 86400))
+        return None
+    s = _text(v)
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M"):
+        try:
+            return dt.datetime.strptime(s, fmt)
+        except ValueError:
+            pass
+    return None
+
+
+def shape_fpas(rec):
+    """Tab 'FPAS': one dispense per row; Diff = meter moved minus fuel recorded."""
+    rows = []
+    for r in rec:
+        t = _datetime(r.get("DateTime"))
+        if t is None:
+            continue
+        rows.append({"date": t.date().isoformat(), "time": t.strftime("%H:%M"), "at": t.isoformat(sep=" "),
+                     "bowser": _text(r.get("Bowser Name")), "fleet": _text(r.get("Fleet Code")),
+                     "type": _text(r.get("Fleet Type")), "litres": _num(r.get("Dispensed Fuel")),
+                     "total": _num(r.get("Totalizer")), "diff": _num(r.get("Diff"))})
+    return rows
+
+
+def shape_drop(rec):
+    """Tab 'Fuel drop': did the fleet's tank show the FPAS fuel?"""
+    rows = []
+    for r in rec:
+        d = _date(r.get("Date"))
+        if not d:
+            continue
+        rows.append({"date": d, "shift": _text(r.get("Shift")), "fleet": _text(r.get("Fleet Code")),
+                     "type": _text(r.get("Fleet Type")), "fills": _num(r.get("FPAS fills")),
+                     "disp": _num(r.get("FPAS dispensed")), "start": _num(r.get("Fuel at Start")),
+                     "end": _num(r.get("Fuel at End")), "rise": _num(r.get("Tank rise")),
+                     "hours": _num(r.get("Eng. Hours")), "lph": _num(r.get("Normal burn l/hr")),
+                     "burn": _num(r.get("Normal burn")), "missing": _num(r.get("Missing")),
+                     "result": _text(r.get("Result")), "remark": _text(r.get("Report remark"))})
+    return rows
