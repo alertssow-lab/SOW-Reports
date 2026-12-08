@@ -222,6 +222,7 @@ html,body{overflow:hidden}
 .fd-sumline{margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--soft);font-size:13px;color:var(--ink-2)}
 .fd-sumline b{color:#d92d20}
 .fd-chart{height:120px;margin-top:8px}
+.fd-chart.bars{height:96px}
 .fd-tip{width:340px}
 .fd-eq{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.12)}
 .fd-card li i{font-style:normal;display:inline-block;width:52px;font-weight:700;color:var(--ink-3);font-size:12px;text-transform:uppercase}
@@ -744,6 +745,21 @@ function fdChart(r, fills){
       markLine: {silent: true, symbol: "none", lineStyle: {color: "#2f9e6b", type: "solid", width: 2}, data: lines},
       markArea: {silent: true, itemStyle: {color: "rgba(217,45,32,.18)"}, label: {show: true, position: "insideTop", formatter: "Drop", color: "#d92d20", fontWeight: 700, fontSize: 10}, data: area}}]};
 }
+// no tank curve: three plain bars - what FPAS gave, what reached the tank, what is missing
+function fdBars(r){
+  const gave = r.disp || 0, miss = Math.min(gave, Math.max(0, r.missing || 0)), reached = Math.max(0, gave - miss);
+  return barsOpt(["FPAS gave", "Reached tank", "Missing"], [gave, reached, miss], ["#98a2b3", "#3b5bdb", "#d92d20"]);
+}
+function barsOpt(labels, values, colours){
+  const bar = (v, c) => ({value: r2(v), itemStyle: {color: c, borderRadius: 4}});
+  return {animation: false, textStyle: {fontFamily: FONT}, grid: {left: 4, right: 60, top: 4, bottom: 4, containLabel: true},
+    tooltip: {show: false},
+    xAxis: {type: "value", show: false, max: Math.max(...values, 1)},
+    yAxis: {type: "category", inverse: true, data: labels, axisTick: {show: false}, axisLine: {show: false},
+      axisLabel: {color: "#475467", fontSize: 11.5, fontWeight: 700}},
+    series: [{type: "bar", barWidth: 13, data: values.map((v, i) => bar(v, colours[i])),
+      label: {show: true, position: "right", fontWeight: 700, fontSize: 11.5, color: "#344054", formatter: p => fmtN(p.value, 0) + " L"}}]};
+}
 function fpasSection(n){
   // Simple view for everyone (user 08-12-2026): only the fuel drops, one card each, with times.
   const {disp, drop} = fpasRows();
@@ -780,32 +796,29 @@ function fpasSection(n){
   for (const r of flagged){
     const fills = fillsOf(r);
     const t = fills.length > 1 ? fills.map(f => `${f.time} (${fmtN(f.litres, 0)} L)`).join(", ") : fills.length ? fills[0].time : "";
-    // the sum, in words: given - tank rise - engine = missing
-    const rise = r.rise ?? 0, burn = r.burn ?? 0;
-    const sumTxt = `${fmtN(r.disp, 0)} L given ${rise >= 0 ? "− " + fmtN(rise, 0) + " L tank rose" : "+ " + fmtN(-rise, 0) + " L tank went down"}`
-      + ` − ${fmtN(burn, 0)} L engine used = <b>${fmtN(r.missing, 0)} L missing</b>`;
     const w = r.when || "";
     const whenTxt = /did not reach/.test(w) ? `<b>${esc(w.split(" - ")[0])}</b> – the fuel never reached the tank`
       : w ? `<b>between ${esc(w.replace("-", " and "))}</b> – the tank level fell`
       : t ? `after the fill at ${t} (the exact moment is not on the fuel graph)` : "";
-    let chart = "";
-    if (r.graph){
-      const id = "c" + Math.random().toString(36).slice(2, 9);
-      graphs.push({id, r, fills});
-      chart = `<div class="fd-chart" id="${id}"></div>`;
-    }
+    // a graph on every card: the tank curve when the daily run saved it, else "given vs shown in the tank"
+    const id = "c" + Math.random().toString(36).slice(2, 9);
+    graphs.push({id, r, fills});
+    const chart = `<div class="fd-chart${r.graph ? "" : " bars"}" id="${id}"></div>`;
     h += `<div class="fd-card"><div class="fd-top"><div><b>${esc(r.fleet)}</b><span>${esc(r.type)}${day ? "" : " · " + fmtD(r.date)}</span></div>
       <div class="fd-l">${fmtN(r.missing, 0)} L<small>missing</small></div></div>
-      <div class="fd-sumline">${sumTxt}</div>
       <ul><li><i>Filled</i>${fmtN(r.disp, 0)} L by FPAS${t ? ` at ${t}` : ""}</li>
       ${whenTxt ? `<li><i>Drop</i>${whenTxt}</li>` : ""}</ul>${chart}</div>`;
   }
-  graphs.forEach(g => queue.push({id: g.id, opt: fdChart(g.r, g.fills)}));
+  graphs.forEach(g => queue.push({id: g.id, opt: g.r.graph ? fdChart(g.r, g.fills) : fdBars(g.r)}));
   for (const r of pump){
     h += `<div class="fd-card pump"><div class="fd-top"><div><b>${esc(r.bowser)}</b><span>pump / bowser${day ? "" : " · " + fmtD(r.date)}</span></div>
       <div class="fd-l">${fmtN(r.diff, 0)} L<small>not recorded</small></div></div>
       <ul><li><i>When</i>${r.prev ? `between ${when(r.prev)} and ${when(r)}` : `before ${when(r)}`}</li>
-      <li><i>Meter</i>${fmtN(r.diff, 0)} L more than recorded</li></ul></div>`;
+      <li><i>Meter</i>${fmtN(r.diff, 0)} L more than recorded</li></ul>${(() => {
+        const id = "c" + Math.random().toString(36).slice(2, 9);
+        queue.push({id, opt: barsOpt(["Meter moved", "Recorded", "Not recorded"],
+          [(r.diff || 0) + (r.litres || 0), r.litres || 0, r.diff || 0], ["#98a2b3", "#3b5bdb", "#f59e0b"])});
+        return `<div class="fd-chart bars" id="${id}"></div>`; })()}</div>`;
   }
   return h + `</div></section>`;
 }
