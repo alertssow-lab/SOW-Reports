@@ -652,7 +652,11 @@ function fpasRows(){
 }
 function fpasSection(n){
   const {disp, drop} = fpasRows();
-  if (!disp.length && !drop.length) return "";
+  if (!disp.length && !drop.length){
+    // the FPAS sheet could not be found / read: say so here instead of nothing
+    return DATA.fpas_note ? `<section class="card" id="fpas"><div class="rem-head"><h2>${n}. Fuel drop (FPAS)</h2></div>
+      <div class="fp-ok" style="background:#fffaeb;color:#93370d">${esc(DATA.fpas_note)}</div></section>` : "";
+  }
   const alert = 1, day = isDaily();
   const flagged = drop.filter(r => r.result === "Fuel drop").sort((a, b) => (b.missing || 0) - (a.missing || 0));
   const checked = drop.filter(r => r.result === "Fuel drop" || r.result === "OK");

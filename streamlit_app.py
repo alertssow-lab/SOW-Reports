@@ -80,13 +80,45 @@ FPAS_SITES = ["KIMIN", "Somika 50k", "TSF Ponds", "HEMM", "Lupoto(SMC)", "MSL"]
 
 
 def fpas_sheet_ids():
-    """Each site's own "<site> FPAS" sheet (Secrets part [fpas_sheets]); sites without one have none."""
+    """Each site's own "<site> FPAS" sheet: Secrets part [fpas_sheets] if given, else
+    found in Google Drive by its name (made by RUN_FPAS.bat in the alerts@ account)."""
     if DEMO_FILE:
         return {k[:-5]: k for k in json.loads(Path(DEMO_FILE).read_text()) if k.endswith(" FPAS")}
     try:
-        return dict(st.secrets.get("fpas_sheets", {}))
+        ids = dict(st.secrets.get("fpas_sheets", {}))
     except Exception:
+        ids = {}
+    found = _fpas_sheets_in_drive()
+    return {**found, **ids}
+
+
+def _norm(t):
+    import re
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(t).lower()).split())
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _fpas_sheets_in_drive():
+    """{site: id} for the sheets named "<site> FPAS" in the signed-in account's Drive."""
+    try:
+        r = google_session().get("https://www.googleapis.com/drive/v3/files", params={
+            "q": "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false "
+                 "and name contains 'FPAS' and 'me' in owners",
+            "fields": "files(id,name,modifiedTime)", "orderBy": "modifiedTime desc", "pageSize": 100})
+        if r.status_code != 200:
+            print("FPAS DRIVE SEARCH:", r.status_code, r.text[:300], flush=True)
+            return {}
+        files = r.json().get("files", [])
+    except Exception as e:
+        print("FPAS DRIVE SEARCH:", type(e).__name__, e, flush=True)
         return {}
+    out = {}
+    for site in FPAS_SITES:
+        names = {_norm(site + " FPAS"), _norm(SITE_NAMES.get(site, site) + " FPAS")}
+        hit = next((f for f in files if _norm(f["name"]) in names), None)
+        if hit:
+            out[site] = hit["id"]
+    return out
 
 
 @st.cache_resource
@@ -173,7 +205,7 @@ def site_data(site):
     fid = fpas_sheet_ids().get(site)
     note = (f"FPAS sheet could not be read ({FPAS_PROBLEM[fid]})" if fid and fid in FPAS_PROBLEM
             else "" if fid or site not in FPAS_SITES
-            else f"No FPAS sheet for {SITE_NAMES.get(site, site)} in the Streamlit Secrets: add it under [fpas_sheets]")
+            else f"No sheet named '{site} FPAS' was found in Google Drive - run RUN_FPAS.bat")
     return {"fuel": fuel, "util": util, "tips": tips, "fpas": fpas, "drop": drop, "fpas_note": note,
             "read_at": dt.datetime.now().strftime("%d-%m-%Y %H:%M")}
 
