@@ -36,3 +36,10 @@ It prints the text (Google login + the 8 sheet ids). Copy it.
 * New day's data shows within 5 minutes (Refresh: at once).
 * The page shows each site's newest 120 days.
 * Free Streamlit apps sleep after some days without visitors; the first visit wakes it (about 30 s).
+
+
+## FPAS sheets (added 08-12-2026)
+Each FPAS site has its own Google Sheet "<site> FPAS". After RUN_FPAS.bat has made them,
+run `make_streamlit_secrets.py` again and paste the new text into Streamlit > Settings >
+Secrets: it now also has a `[fpas_sheets]` part. The "Fuel drop (FPAS)" section shows for
+the sites listed there.

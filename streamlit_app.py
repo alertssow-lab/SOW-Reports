@@ -71,8 +71,18 @@ def all_sites():
 # ------------------------------------------------------------------ Google (alerts@ login from Streamlit Secrets)
 def sheet_ids():
     if DEMO_FILE:
-        return {k: k for k in json.loads(Path(DEMO_FILE).read_text())}
+        return {k: k for k in json.loads(Path(DEMO_FILE).read_text()) if not k.endswith(" FPAS")}
     return dict(st.secrets.get("sheets", {}))
+
+
+def fpas_sheet_ids():
+    """Each site's own "<site> FPAS" sheet (Secrets part [fpas_sheets]); sites without one have none."""
+    if DEMO_FILE:
+        return {k[:-5]: k for k in json.loads(Path(DEMO_FILE).read_text()) if k.endswith(" FPAS")}
+    try:
+        return dict(st.secrets.get("fpas_sheets", {}))
+    except Exception:
+        return {}
 
 
 @st.cache_resource
@@ -91,9 +101,19 @@ def _values(sheet_id):
     if DEMO_FILE:
         tabs = json.loads(Path(DEMO_FILE).read_text())[sheet_id]
         fix = lambda v: (dt.date.fromisoformat(v["__date"]) - dt.date(1899, 12, 30)).days if isinstance(v, dict) else v
-        return [[[fix(c) for c in row] for row in tabs.get(t, [])]
-                for t in ("fuel consumption", "utlization", "tips", "FPAS", "Fuel drop")]
-    return _core_values(sheet_id) + _optional_values(sheet_id, ["FPAS", "Fuel drop"])
+        return [[[fix(c) for c in row] for row in tabs.get(t, [])] for t in ("fuel consumption", "utlization", "tips")]
+    return _core_values(sheet_id)
+
+
+def _fpas_values(site):
+    """Tabs "FPAS" and "Fuel drop" of the site's own FPAS sheet ([] [] when it has none)."""
+    fid = fpas_sheet_ids().get(site)
+    if not fid:
+        return [], []
+    if DEMO_FILE:
+        tabs = json.loads(Path(DEMO_FILE).read_text())[fid]
+        return tabs.get("FPAS", []), tabs.get("Fuel drop", [])
+    return tuple(_optional_values(fid, ["FPAS", "Fuel drop"]))
 
 
 def _optional_values(sheet_id, tabs):
@@ -129,7 +149,8 @@ def _core_values(sheet_id):
 @st.cache_data(ttl=CACHE_SECONDS, show_spinner=False, max_entries=12)
 def site_data(site):
     """One site's rows (newest MAX_DAYS days); read again after CACHE_SECONDS or on Refresh."""
-    fuel_v, util_v, tips_v, fpas_v, drop_v = _values(sheet_ids()[site])
+    fuel_v, util_v, tips_v = _values(sheet_ids()[site])
+    fpas_v, drop_v = _fpas_values(site)
     fpas, drop = sr.shape_fpas(sr._records(fpas_v)), sr.shape_drop(sr._records(drop_v))
     fuel, util, tips = (sr.shape_fuel(sr._records(fuel_v)), sr.shape_util(sr._records(util_v)), sr.shape_tips(sr._records(tips_v)))
     dates = sorted({r["date"] for r in fuel})
@@ -157,7 +178,7 @@ def setup_problem():
         return "The [google] part of the Secrets is missing: " + ", ".join(missing) + "."
     if not sh:
         return "The [sheets] part of the Secrets is empty (no sheet ids)."
-    unknown = [k for k in sh if k not in ACCESS.get("sites", {})]
+    unknown = [k for k in list(sh) + list(sec.get("fpas_sheets", {})) if k not in ACCESS.get("sites", {})]
     if unknown:
         return ("These [sheets] names are not in dashboard_access.json: " + ", ".join(unknown)
                 + ". Use the site folder names, e.g. \"Lupoto(SMC)\", \"Somika 50k\".")
