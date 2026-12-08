@@ -75,6 +75,10 @@ def sheet_ids():
     return dict(st.secrets.get("sheets", {}))
 
 
+# sites that have FPAS data (as config.FPAS_SITES in the automation)
+FPAS_SITES = ["KIMIN", "Somika 50k", "TSF Ponds", "HEMM", "Lupoto(SMC)", "MSL"]
+
+
 def fpas_sheet_ids():
     """Each site's own "<site> FPAS" sheet (Secrets part [fpas_sheets]); sites without one have none."""
     if DEMO_FILE:
@@ -125,10 +129,17 @@ def _optional_values(sheet_id, tabs):
     for t in tabs:
         try:
             r = s.get(url, params={**params, "ranges": [f"'{t}'!A:Z"]})
+            if r.status_code != 200:
+                print(f"FPAS READ {sheet_id} {t}: {r.status_code} {r.text[:300]}", flush=True)
+                FPAS_PROBLEM[sheet_id] = f"Google answered {r.status_code} for tab '{t}'"
             out.append(r.json().get("valueRanges", [{}])[0].get("values", []) if r.status_code == 200 else [])
-        except Exception:
+        except Exception as e:
+            FPAS_PROBLEM[sheet_id] = f"{type(e).__name__}: {str(e)[:150]}"
             out.append([])
     return out
+
+
+FPAS_PROBLEM = {}
 
 
 def _core_values(sheet_id):
@@ -159,7 +170,11 @@ def site_data(site):
         fuel, util, tips, fpas, drop = ([r for r in rows if r["date"] >= first] for rows in (fuel, util, tips, fpas, drop))
     for r in fuel + util + tips + fpas + drop:
         r["site"] = site
-    return {"fuel": fuel, "util": util, "tips": tips, "fpas": fpas, "drop": drop,
+    fid = fpas_sheet_ids().get(site)
+    note = (f"FPAS sheet could not be read ({FPAS_PROBLEM[fid]})" if fid and fid in FPAS_PROBLEM
+            else "" if fid or site not in FPAS_SITES
+            else f"No FPAS sheet for {SITE_NAMES.get(site, site)} in the Streamlit Secrets: add it under [fpas_sheets]")
+    return {"fuel": fuel, "util": util, "tips": tips, "fpas": fpas, "drop": drop, "fpas_note": note,
             "read_at": dt.datetime.now().strftime("%d-%m-%Y %H:%M")}
 
 
@@ -235,6 +250,8 @@ def report_page():
     # starting height; the report then sets its own exact height (no inner scroll bar)
     est = 1700 + 900 * (2 + (2 if d["tips"] else 0))
     components.html(html, height=est, scrolling=False)
+    if d.get("fpas_note"):
+        st.caption("⚠ " + d["fpas_note"])     # why the Fuel drop (FPAS) section is missing
     watch_for_new_day(pick, max((r["date"] for r in d["fuel"]), default=""))
 
 
