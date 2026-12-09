@@ -111,25 +111,21 @@ def all_sites():
 # ------------------------------------------------------------------ Google (alerts@ login from Streamlit Secrets)
 def sheet_ids():
     if DEMO_FILE:
-        return {k: k for k in json.loads(Path(DEMO_FILE).read_text()) if not k.endswith(" FPAS")}
+        return {k: k for k in json.loads(Path(DEMO_FILE).read_text()) if not k.endswith(" Fuel Drop")}
     return dict(st.secrets.get("sheets", {}))
 
 
-# sites that have FPAS data (as config.FPAS_SITES in the automation)
-FPAS_SITES = ["KIMIN", "Somika 50k", "TSF Ponds", "HEMM", "Lupoto(SMC)", "MSL"]
-
-
-def fpas_sheet_ids():
-    """Each site's own "<site> FPAS" sheet: Secrets part [fpas_sheets] if given, else
-    found in Google Drive by its name (made by RUN_FPAS.bat in the alerts@ account)."""
+def drop_sheet_ids():
+    """Each site's own "<site> Fuel Drop" sheet (Suspected Fuel Drop report, made by the
+    daily run in the alerts@ account): Secrets part [drop_sheets] if given, else found in
+    Google Drive by its name."""
     if DEMO_FILE:
-        return {k[:-5]: k for k in json.loads(Path(DEMO_FILE).read_text()) if k.endswith(" FPAS")}
+        return {k[:-len(" Fuel Drop")]: k for k in json.loads(Path(DEMO_FILE).read_text()) if k.endswith(" Fuel Drop")}
     try:
-        ids = dict(st.secrets.get("fpas_sheets", {}))
+        ids = dict(st.secrets.get("drop_sheets", {}))
     except Exception:
         ids = {}
-    found = _fpas_sheets_in_drive()
-    return {**found, **ids}
+    return {**_drop_sheets_in_drive(), **ids}
 
 
 def _norm(t):
@@ -138,23 +134,23 @@ def _norm(t):
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _fpas_sheets_in_drive():
-    """{site: id} for the sheets named "<site> FPAS" in the signed-in account's Drive."""
+def _drop_sheets_in_drive():
+    """{site: id} for the sheets named "<site> Fuel Drop" in the signed-in account's Drive."""
     try:
         r = google_session().get("https://www.googleapis.com/drive/v3/files", params={
             "q": "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false "
-                 "and name contains 'FPAS' and 'me' in owners",
+                 "and name contains 'Fuel Drop' and 'me' in owners",
             "fields": "files(id,name,modifiedTime)", "orderBy": "modifiedTime desc", "pageSize": 100})
         if r.status_code != 200:
-            print("FPAS DRIVE SEARCH:", r.status_code, r.text[:300], flush=True)
+            print("FUEL DROP DRIVE SEARCH:", r.status_code, r.text[:300], flush=True)
             return {}
         files = r.json().get("files", [])
     except Exception as e:
-        print("FPAS DRIVE SEARCH:", type(e).__name__, e, flush=True)
+        print("FUEL DROP DRIVE SEARCH:", type(e).__name__, e, flush=True)
         return {}
     out = {}
-    for site in FPAS_SITES:
-        names = {_norm(site + " FPAS"), _norm(SITE_NAMES.get(site, site) + " FPAS")}
+    for site in sheet_ids():
+        names = {_norm(site + " Fuel Drop"), _norm(SITE_NAMES.get(site, site) + " Fuel Drop")}
         hit = next((f for f in files if _norm(f["name"]) in names), None)
         if hit:
             out[site] = hit["id"]
@@ -173,7 +169,7 @@ def google_session():
 
 def _values(sheet_id):
     """The tabs of a site's sheet (unformatted; real date cells as numbers):
-    fuel consumption, utlization, tips, FPAS, Fuel drop - missing tabs come back empty."""
+    fuel consumption, utlization, tips - missing tabs come back empty."""
     if DEMO_FILE:
         tabs = json.loads(Path(DEMO_FILE).read_text())[sheet_id]
         fix = lambda v: (dt.date.fromisoformat(v["__date"]) - dt.date(1899, 12, 30)).days if isinstance(v, dict) else v
@@ -181,19 +177,18 @@ def _values(sheet_id):
     return _core_values(sheet_id)
 
 
-def _fpas_values(site):
-    """Tabs "FPAS" and "Fuel drop" of the site's own FPAS sheet ([] [] when it has none)."""
-    fid = fpas_sheet_ids().get(site)
+def _drop_values(site):
+    """Tab "Fuel drop" of the site's own "<site> Fuel Drop" sheet ([] when it has none)."""
+    fid = drop_sheet_ids().get(site)
     if not fid:
-        return [], []
+        return []
     if DEMO_FILE:
-        tabs = json.loads(Path(DEMO_FILE).read_text())[fid]
-        return tabs.get("FPAS", []), tabs.get("Fuel drop", [])
-    return tuple(_optional_values(fid, ["FPAS", "Fuel drop"]))
+        return json.loads(Path(DEMO_FILE).read_text())[fid].get("Fuel drop", [])
+    return _optional_values(fid, ["Fuel drop"])[0]
 
 
 def _optional_values(sheet_id, tabs):
-    """Tabs only some sites have (FPAS): [] when the tab does not exist."""
+    """Tabs only some sites have: [] when the tab does not exist."""
     s = google_session()
     url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values:batchGet"
     params = {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER"}
@@ -202,16 +197,16 @@ def _optional_values(sheet_id, tabs):
         try:
             r = s.get(url, params={**params, "ranges": [f"'{t}'!A:Z"]})
             if r.status_code != 200:
-                print(f"FPAS READ {sheet_id} {t}: {r.status_code} {r.text[:300]}", flush=True)
-                FPAS_PROBLEM[sheet_id] = f"Google answered {r.status_code} for tab '{t}'"
+                print(f"FUEL DROP READ {sheet_id} {t}: {r.status_code} {r.text[:300]}", flush=True)
+                DROP_PROBLEM[sheet_id] = f"Google answered {r.status_code} for tab '{t}'"
             out.append(r.json().get("valueRanges", [{}])[0].get("values", []) if r.status_code == 200 else [])
         except Exception as e:
-            FPAS_PROBLEM[sheet_id] = f"{type(e).__name__}: {str(e)[:150]}"
+            DROP_PROBLEM[sheet_id] = f"{type(e).__name__}: {str(e)[:150]}"
             out.append([])
     return out
 
 
-FPAS_PROBLEM = {}
+DROP_PROBLEM = {}
 
 
 def _core_values(sheet_id):
@@ -233,20 +228,17 @@ def _core_values(sheet_id):
 def site_data(site):
     """One site's rows (newest MAX_DAYS days); read again after CACHE_SECONDS or on Refresh."""
     fuel_v, util_v, tips_v = _values(sheet_ids()[site])
-    fpas_v, drop_v = _fpas_values(site)
-    fpas, drop = sr.shape_fpas(sr._records(fpas_v)), sr.shape_drop(sr._records(drop_v))
+    drop = sr.shape_drop(sr._records(_drop_values(site)))
     fuel, util, tips = (sr.shape_fuel(sr._records(fuel_v)), sr.shape_util(sr._records(util_v)), sr.shape_tips(sr._records(tips_v)))
     dates = sorted({r["date"] for r in fuel})
     if dates:
         first = (dt.date.fromisoformat(dates[-1]) - dt.timedelta(days=MAX_DAYS - 1)).isoformat()
-        fuel, util, tips, fpas, drop = ([r for r in rows if r["date"] >= first] for rows in (fuel, util, tips, fpas, drop))
-    for r in fuel + util + tips + fpas + drop:
+        fuel, util, tips, drop = ([r for r in rows if r["date"] >= first] for rows in (fuel, util, tips, drop))
+    for r in fuel + util + tips + drop:
         r["site"] = site
-    fid = fpas_sheet_ids().get(site)
-    note = (f"FPAS sheet could not be read ({FPAS_PROBLEM[fid]})" if fid and fid in FPAS_PROBLEM
-            else "" if fid or site not in FPAS_SITES
-            else f"No sheet named '{site} FPAS' was found in Google Drive - run RUN_FPAS.bat")
-    return {"fuel": fuel, "util": util, "tips": tips, "fpas": fpas, "drop": drop, "fpas_note": note,
+    fid = drop_sheet_ids().get(site)
+    note = f"Fuel Drop sheet could not be read ({DROP_PROBLEM[fid]})" if fid and fid in DROP_PROBLEM else ""
+    return {"fuel": fuel, "util": util, "tips": tips, "drop": drop, "drop_note": note,
             "read_at": dt.datetime.now().strftime("%d-%m-%Y %H:%M")}
 
 
@@ -265,7 +257,7 @@ def setup_problem():
         return "The [google] part of the Secrets is missing: " + ", ".join(missing) + "."
     if not sh:
         return "The [sheets] part of the Secrets is empty (no sheet ids)."
-    unknown = [k for k in list(sh) + list(sec.get("fpas_sheets", {})) if k not in ACCESS.get("sites", {})]
+    unknown = [k for k in list(sh) + list(sec.get("drop_sheets", {})) if k not in ACCESS.get("sites", {})]
     if unknown:
         return ("These [sheets] names are not in dashboard_access.json: " + ", ".join(unknown)
                 + ". Use the site folder names, e.g. \"Lupoto(SMC)\", \"Somika 50k\".")
@@ -323,8 +315,8 @@ def report_page():
     # starting height; the report then sets its own exact height (no inner scroll bar)
     est = 1200 + 700 * (2 + (2 if d["tips"] else 0))      # first guess only: the report sets its exact height
     components.html(html, height=est, scrolling=False)
-    if d.get("fpas_note"):
-        st.caption("⚠ " + d["fpas_note"])     # why the Fuel drop (FPAS) section is missing
+    if d.get("drop_note"):
+        st.caption("⚠ " + d["drop_note"])     # why the Fuel drop section is missing
     watch_for_new_day(pick, max((r["date"] for r in d["fuel"]), default=""))
 
 

@@ -38,8 +38,9 @@ It prints the text (Google login + the 8 sheet ids). Copy it.
 * Free Streamlit apps sleep after some days without visitors; the first visit wakes it (about 30 s).
 
 
-## FPAS sheets (added 08-12-2026)
-Each FPAS site has its own Google Sheet "<site> FPAS". After RUN_FPAS.bat has made them,
-run `make_streamlit_secrets.py` again and paste the new text into Streamlit > Settings >
-Secrets: it now also has a `[fpas_sheets]` part. The "Fuel drop (FPAS)" section shows for
-the sites listed there.
+## Fuel drop sheets (09-12-2026 - FPAS removed)
+Each site gets its own Google Sheet "<site> Fuel Drop" from the daily run (the portal's
+Suspected Fuel Drop report, with the fuel graph at that time). The dashboard finds them in
+Google Drive by that name - nothing to set up. (Optional: run `make_streamlit_secrets.py`
+again; it adds a `[drop_sheets]` part with their ids.) The old `[fpas_sheets]` part in
+Secrets can be deleted.

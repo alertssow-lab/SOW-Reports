@@ -23,8 +23,8 @@ lines = ["[google]",
          f"refresh_token = {q(token['refresh_token'])}",
          f"token_uri = {q(token.get('token_uri', 'https://oauth2.googleapis.com/token'))}",
          "", "[sheets]"] + [f"{q(k)} = {q(v)}" for k, v in sorted(sheets.items()) if isinstance(v, str)]
-if reg.get("fpas"):                        # each site's own "<site> FPAS" sheet
-    lines += ["", "[fpas_sheets]"] + [f"{q(k)} = {q(v)}" for k, v in sorted(reg["fpas"].items()) if isinstance(v, str)]
+if reg.get("fuel_drop"):                   # each site's own "<site> Fuel Drop" sheet
+    lines += ["", "[drop_sheets]"] + [f"{q(k)} = {q(v)}" for k, v in sorted(reg["fuel_drop"].items()) if isinstance(v, str)]
 text = "\n".join(lines) + "\n"
 Path(".streamlit").mkdir(exist_ok=True)
 Path(".streamlit/secrets.toml").write_text(text)
