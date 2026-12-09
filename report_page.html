@@ -223,6 +223,7 @@ html,body{overflow:hidden}
 .fd-sumline b{color:#d92d20}
 .fd-chart{height:120px;margin-top:8px}
 .fd-chart.bars{height:96px}
+.fd-chart.wf{height:165px}
 .fd-tip{width:340px}
 .fd-eq{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.12)}
 .fd-card li i{font-style:normal;display:inline-block;width:52px;font-weight:700;color:var(--ink-3);font-size:12px;text-transform:uppercase}
@@ -745,10 +746,75 @@ function fdChart(r, fills){
       markLine: {silent: true, symbol: "none", lineStyle: {color: "#2f9e6b", type: "solid", width: 2}, data: lines},
       markArea: {silent: true, itemStyle: {color: "rgba(217,45,32,.18)"}, label: {show: true, position: "insideTop", formatter: "Drop", color: "#d92d20", fontWeight: 700, fontSize: 10}, data: area}}]};
 }
-// no tank curve: three plain bars - what FPAS gave, what reached the tank, what is missing
-function fdBars(r){
-  const gave = r.disp || 0, miss = Math.min(gave, Math.max(0, r.missing || 0)), reached = Math.max(0, gave - miss);
-  return barsOpt(["FPAS gave", "Reached tank", "Missing"], [gave, reached, miss], ["#98a2b3", "#3b5bdb", "#d92d20"]);
+// the sum as steps (waterfall): start + FPAS - engine = should be; tank at end; the red gap = missing
+function waterfall(steps){
+  // steps: [{name, value, from (bottom of the bar), colour}]
+  const top = Math.max(...steps.map(x => (x.from || 0) + (x.value || 0)), 1);
+  return {animation: false, textStyle: {fontFamily: FONT}, grid: {left: 2, right: 2, top: 20, bottom: 22, containLabel: false},
+    tooltip: {show: false},
+    xAxis: {type: "category", data: steps.map(x => x.name), axisTick: {show: false}, axisLine: {lineStyle: {color: "#e4e7ec"}},
+      axisLabel: {color: "#475467", fontSize: 10.5, fontWeight: 700, interval: 0, margin: 6}},
+    yAxis: {type: "value", show: false, max: top * 1.12},
+    series: [{type: "bar", stack: "w", silent: true, itemStyle: {color: "transparent"}, data: steps.map(x => r2(x.from || 0))},
+             {type: "bar", stack: "w", barWidth: "58%", data: steps.map(x => ({value: r2(x.value), itemStyle: {color: x.colour, borderRadius: 3}})),
+              label: {show: true, position: "top", fontWeight: 800, fontSize: 11, color: "#344054",
+                      formatter: p => (p.value ? steps[p.dataIndex].sign || "" : "") + fmtN(p.value, 0)}}]};
+}
+// the tank as a line: start -> FPAS fill (jump up) -> where it really ended; dashed = where it
+// should have ended (engine use taken off); the red bar between them = the missing litres
+function fdLine(r, fills){
+  const start = r.start || 0, gave = r.disp || 0, burn = Math.max(0, r.burn || 0), end = r.end || 0;
+  const pre = start - burn * 0.4, after = pre + gave, should = start + gave - burn, miss = Math.max(0, should - end);
+  const fillLab = fills.length ? "Filled " + fills[0].time : "FPAS fill";
+  const lab = (txt, pos, colour) => ({show: true, position: pos, formatter: txt, color: colour || "#344054", fontWeight: 800, fontSize: 11});
+  const lo = Math.min(start, end, pre), hi = Math.max(after, should);
+  return {animation: false, textStyle: {fontFamily: FONT}, grid: {left: 34, right: 92, top: 22, bottom: 22, containLabel: false},
+    tooltip: {show: false},
+    xAxis: {type: "category", data: ["Start", fillLab, "End"], boundaryGap: false, axisTick: {show: false},
+      axisLine: {lineStyle: {color: "#e4e7ec"}}, axisLabel: {color: "#475467", fontSize: 10.5, fontWeight: 700, margin: 7}},
+    yAxis: {type: "value", show: false, min: Math.max(0, lo - (hi - lo) * 0.15), max: hi + (hi - lo) * 0.12},
+    series: [
+      {type: "line", name: "Tank", symbolSize: 7, lineStyle: {width: 3, color: "#3b5bdb"}, itemStyle: {color: "#3b5bdb"},
+       areaStyle: {color: "#3b5bdb", opacity: .07},
+       data: [{value: [0, start], label: lab(fmtN(start, 0) + " L", "top")},
+              {value: [1, pre], symbolSize: 0},
+              {value: [1, after], label: lab("+" + fmtN(gave, 0) + " L", "left", "#2f9e6b"), itemStyle: {color: "#2f9e6b"}},
+              {value: [2, end], label: lab(fmtN(end, 0) + " L", "right")}]},
+      {type: "line", name: "Should be", symbol: "circle", symbolSize: 6, lineStyle: {width: 2, type: "dashed", color: "#98a2b3"},
+       itemStyle: {color: "#98a2b3"},
+       data: [{value: [1, after], symbolSize: 0}, {value: [2, should], label: lab("should be " + fmtN(should, 0), "right", "#667085")}]},
+      {type: "line", name: "Missing", symbol: "circle", symbolSize: 0, lineStyle: {width: 7, color: "#d92d20", cap: "round"}, z: 5,
+       data: [[2, end], {value: [2, (end + should) / 2], label: lab(fmtN(miss, 0) + " L\nmissing", "right", "#d92d20")}, [2, should]]}]};
+}
+// pump: the meter line goes up by what really came out; dashed = what was recorded;
+// the orange bar between them = litres that left the pump without a record
+function pumpLine(rec, gap, fromLab, toLab){
+  const meter = rec + gap;
+  const lab = (txt, pos, colour) => ({show: true, position: pos, formatter: txt, color: colour || "#344054", fontWeight: 800, fontSize: 11});
+  return {animation: false, textStyle: {fontFamily: FONT}, grid: {left: 34, right: 100, top: 22, bottom: 22, containLabel: false},
+    tooltip: {show: false},
+    xAxis: {type: "category", data: [fromLab, toLab], boundaryGap: false, axisTick: {show: false},
+      axisLine: {lineStyle: {color: "#e4e7ec"}}, axisLabel: {color: "#475467", fontSize: 10.5, fontWeight: 700, margin: 7}},
+    yAxis: {type: "value", show: false, min: -meter * 0.08, max: meter * 1.12},
+    series: [
+      {type: "line", name: "Meter", symbolSize: 7, lineStyle: {width: 3, color: "#3b5bdb"}, itemStyle: {color: "#3b5bdb"},
+       areaStyle: {color: "#3b5bdb", opacity: .07},
+       data: [{value: [0, 0], label: lab("meter", "top")}, {value: [1, meter], label: lab("meter +" + fmtN(meter, 0), "right")}]},
+      {type: "line", name: "Recorded", symbolSize: 6, lineStyle: {width: 2, type: "dashed", color: "#98a2b3"}, itemStyle: {color: "#98a2b3"},
+       data: [[0, 0], {value: [1, rec], label: lab("recorded " + fmtN(rec, 0), "right", "#667085")}]},
+      {type: "line", name: "Gap", symbol: "circle", symbolSize: 0, lineStyle: {width: 7, color: "#f59e0b", cap: "round"}, z: 5,
+       data: [[1, rec], {value: [1, (rec + meter) / 2], label: lab(fmtN(gap, 0) + " L\nnot recorded", "right", "#b54708")}, [1, meter]]}]};
+}
+function fdWaterfall(r){
+  const start = r.start || 0, gave = r.disp || 0, burn = Math.max(0, r.burn || 0), end = r.end || 0;
+  const should = start + gave - burn, miss = Math.max(0, should - end);
+  return waterfall([
+    {name: "Start", value: start, colour: "#3b5bdb"},
+    {name: "+FPAS", value: gave, from: start, colour: "#2f9e6b", sign: "+"},
+    {name: "−Engine", value: burn, from: start + gave - burn, colour: "#98a2b3", sign: "−"},
+    {name: "Should be", value: should, colour: "#c7d2fe"},
+    {name: "End", value: end, colour: "#3b5bdb"},
+    {name: "Missing", value: miss, from: end, colour: "#d92d20"}]);
 }
 function barsOpt(labels, values, colours){
   const bar = (v, c) => ({value: r2(v), itemStyle: {color: c, borderRadius: 4}});
@@ -796,29 +862,25 @@ function fpasSection(n){
   for (const r of flagged){
     const fills = fillsOf(r);
     const t = fills.length > 1 ? fills.map(f => `${f.time} (${fmtN(f.litres, 0)} L)`).join(", ") : fills.length ? fills[0].time : "";
-    const w = r.when || "";
-    const whenTxt = /did not reach/.test(w) ? `<b>${esc(w.split(" - ")[0])}</b> – the fuel never reached the tank`
-      : w ? `<b>between ${esc(w.replace("-", " and "))}</b> – the tank level fell`
-      : t ? `after the fill at ${t} (the exact moment is not on the fuel graph)` : "";
-    // a graph on every card: the tank curve when the daily run saved it, else "given vs shown in the tank"
+    // a graph on every card: the sum as steps (start + FPAS - engine = should be; end; the red gap is missing)
     const id = "c" + Math.random().toString(36).slice(2, 9);
     graphs.push({id, r, fills});
-    const chart = `<div class="fd-chart${r.graph ? "" : " bars"}" id="${id}"></div>`;
+    const chart = `<div class="fd-chart wf" id="${id}"></div>`;
     h += `<div class="fd-card"><div class="fd-top"><div><b>${esc(r.fleet)}</b><span>${esc(r.type)}${day ? "" : " · " + fmtD(r.date)}</span></div>
       <div class="fd-l">${fmtN(r.missing, 0)} L<small>missing</small></div></div>
       <ul><li><i>Filled</i>${fmtN(r.disp, 0)} L by FPAS${t ? ` at ${t}` : ""}</li>
-      ${whenTxt ? `<li><i>Drop</i>${whenTxt}</li>` : ""}</ul>${chart}</div>`;
+      </ul>${chart}</div>`;
   }
-  graphs.forEach(g => queue.push({id: g.id, opt: g.r.graph ? fdChart(g.r, g.fills) : fdBars(g.r)}));
+  graphs.forEach(g => queue.push({id: g.id, opt: fdLine(g.r, g.fills)}));
   for (const r of pump){
     h += `<div class="fd-card pump"><div class="fd-top"><div><b>${esc(r.bowser)}</b><span>pump / bowser${day ? "" : " · " + fmtD(r.date)}</span></div>
       <div class="fd-l">${fmtN(r.diff, 0)} L<small>not recorded</small></div></div>
       <ul><li><i>When</i>${r.prev ? `between ${when(r.prev)} and ${when(r)}` : `before ${when(r)}`}</li>
       <li><i>Meter</i>${fmtN(r.diff, 0)} L more than recorded</li></ul>${(() => {
         const id = "c" + Math.random().toString(36).slice(2, 9);
-        queue.push({id, opt: barsOpt(["Meter moved", "Recorded", "Not recorded"],
-          [(r.diff || 0) + (r.litres || 0), r.litres || 0, r.diff || 0], ["#98a2b3", "#3b5bdb", "#f59e0b"])});
-        return `<div class="fd-chart bars" id="${id}"></div>`; })()}</div>`;
+        const rec = r.litres || 0, gap = r.diff || 0;
+        queue.push({id, opt: pumpLine(rec, gap, r.prev ? when(r.prev) : "Before", when(r))});
+        return `<div class="fd-chart wf" id="${id}"></div>`; })()}</div>`;
   }
   return h + `</div></section>`;
 }
