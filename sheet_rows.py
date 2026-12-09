@@ -141,3 +141,19 @@ def shape_drop(rec):
                      "drop": _num(r.get("Fuel Drop")), "before": _num(r.get("Before")), "after": _num(r.get("After")),
                      "location": _text(r.get("Location")), "graph": _text(r.get("Fuel graph"))})
     return rows
+
+
+# ------------------------------------------------------------------ overspeed (user 09-12-2026)
+def shape_overspeed(rec):
+    """Tab 'Overspeed' of "<site> Overspeed": one overspeed event per row."""
+    rows = []
+    for r in rec:
+        d = _date(r.get("Date"))
+        fleet = _text(r.get("Fleet Code"))
+        if not d or not fleet:
+            continue
+        rows.append({"date": d, "fleet": fleet, "type": _text(r.get("Fleet Type")).upper(),
+                     "start": _text(r.get("Start Time")), "stop": _text(r.get("Stop Time")),
+                     "minutes": _num(r.get("Duration (min)")), "km": _num(r.get("Distance (km)")),
+                     "limit": _num(r.get("Speed Limit")), "max": _num(r.get("Max Speed"))})
+    return rows

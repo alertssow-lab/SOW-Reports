@@ -42,6 +42,30 @@ button,select,input{font:inherit;color:inherit}
 .topbar{justify-content:space-between;padding:12px 22px}
 .tgroup{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:#16263f;border:1px solid #2b4466;border-radius:11px;padding:6px 12px}
 .tgroup.actions{background:none;padding:0;border:0!important}
+/* menu (three lines): Daily Fleet Report | Overspeed Report (user 09-12-2026) */
+.menu{position:relative}
+.menu-btn{width:38px;height:36px;border-radius:9px;border:1px solid #34507a;background:#1d3050;color:#fff;cursor:pointer;display:grid;place-items:center}
+.menu-btn:hover{background:#2a4369}
+.menu-btn svg{width:20px;height:20px}
+.menu-list{position:absolute;top:42px;left:0;z-index:40;min-width:230px;background:var(--card);color:var(--ink);border:1px solid var(--line);
+  border-radius:12px;box-shadow:0 12px 32px rgba(16,24,40,.22);padding:6px}
+.menu-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:10px 12px;
+  font-size:14px;font-weight:700;color:var(--ink);cursor:pointer}
+.menu-list button:hover{background:var(--soft)}
+.menu-list button[aria-current=page]{background:rgba(59,91,219,.1);color:#3b5bdb}
+.menu-list button svg{width:18px;height:18px;flex:none}
+/* overspeed page */
+.ov-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ov-table th{background:var(--soft);color:var(--ink-2);font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+.ov-table td{padding:9px 12px;border-bottom:1px solid var(--line)}
+.ov-table tr:last-child td{border-bottom:0}
+.ov-table td.n,.ov-table th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ov-table td.hot{color:#d92d20;font-weight:800}
+.ov-remarks{margin:14px 0 0;padding:12px 16px;border-radius:12px;background:var(--soft);font-size:13.5px}
+.ov-remarks b{display:block;margin-bottom:4px}
+.ov-remarks ol{margin:0;padding-left:20px}
+.ov-details summary{cursor:pointer;font-weight:800;font-size:15px;margin:4px 0 10px}
+.ov-scroll{max-height:520px;overflow:auto;border-radius:12px}
 .btn.excel{background:#21a366;color:#fff}
 .topbar label select,.topbar label input{min-width:130px}
 .topbar .right{margin-left:0;display:flex;align-items:center;gap:12px;font-size:13px;color:#dbe4f0}
@@ -331,6 +355,12 @@ html,body{overflow:hidden}
 
 <div id="app" hidden>
   <header class="topbar" role="toolbar" aria-label="Report options">
+    <div class="menu"><button class="menu-btn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Menu" title="Menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
+      <div class="menu-list" id="menuList" role="menu" hidden>
+        <button type="button" role="menuitem" data-page="fleet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Daily Fleet Report</button>
+        <button type="button" role="menuitem" data-page="overspeed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15a8 8 0 1 1 16 0"/><path d="M12 15l5-6"/><circle cx="12" cy="15" r="1"/></svg>Overspeed Report</button>
+      </div></div>
     <div class="brandmark"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></span>SoW Fleet</div>
     <label id="sitepick" hidden>Site <select id="site"></select></label>
     <div class="seg" id="kind" aria-label="Quick dates"><button data-k="daily" aria-pressed="true">Daily</button><button data-k="weekly">Weekly</button><button data-k="monthly">Monthly</button></div>
@@ -557,7 +587,7 @@ window.fetch = (orig => async (url, opts) => {
 })(window.fetch.bind(window));
 post = async () => ({ok: true, d: {}});
 
-let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list", view:"new", nt:""};
+let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list", view:"new", nt:"", page:"fleet", ot:""};
 const CHARTS = [];
 
 // ---------------------------------------------------------------- data
@@ -604,6 +634,7 @@ function setupDates(reset){
     $("start").value = OFFLINE.start; $("end").value = OFFLINE.end; state.kind = OFFLINE.kind || "";
     document.querySelectorAll("#kind button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === state.kind));
     $("shift").value = OFFLINE.shift || ""; state.tf = {...(OFFLINE.tf || {})}; state.remView = OFFLINE.remView || "list"; state.nt = OFFLINE.nt || "";
+    state.page = OFFLINE.page || "fleet"; state.ot = OFFLINE.ot || "";
     setupAreas(); $("area").value = OFFLINE.area || "";
     return;
   }
@@ -937,6 +968,92 @@ function drawQueue(){
   queue = [];
 }
 try{ DARK.addEventListener("change", () => { if (!$("app").hidden) render(); }); }catch(e){}
+// ================================================================ menu + Overspeed report (user 09-12-2026)
+(function(){
+  const btn = $("menuBtn"), list = $("menuList");
+  const close = () => { list.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  btn.addEventListener("click", e => { e.stopPropagation(); list.hidden = !list.hidden; btn.setAttribute("aria-expanded", String(!list.hidden)); });
+  list.addEventListener("click", e => {
+    const b = e.target.closest("[data-page]"); if (!b) return;
+    close();
+    if (state.page !== b.dataset.page){
+      state.page = b.dataset.page;
+      try{ if (!OFFLINE) localStorage.setItem("sow_page", state.page); }catch(err){}
+      render();
+    }
+  });
+  document.addEventListener("click", e => { if (!e.target.closest(".menu")) close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+  try{ if (!OFFLINE && localStorage.getItem("sow_page") === "overspeed") state.page = "overspeed"; }catch(err){}
+})();
+function ovRows(){
+  const site = siteKey(), s0 = $("start").value, e0 = $("end").value, sh = $("shift").value;
+  const dayStart = twoShifts() ? 7.5 : 0;
+  return (DATA.overspeed || []).filter(r => r.site === site && r.date >= s0 && r.date <= e0)
+    .map(r => { const h = +r.start.slice(11, 13) + +r.start.slice(14, 16) / 60, rel = (h - dayStart + 24) % 24;
+                return {...r, shift: rel < 12 ? "D" : "N"}; })
+    .filter(r => !sh || r.shift === sh);
+}
+function buildOverspeed(){
+  if (!Array.isArray(DATA.overspeed))
+    return `<section class="card"><p class="empty">The overspeed report is not available here.</p></section>`;
+  const all = ovRows(), day = isDaily(), when = day ? "on this day" : "in these days";
+  const types = [...new Set(all.map(r => r.type))].filter(Boolean).sort();
+  if (state.ot && !types.includes(state.ot)) state.ot = "";
+  const R = state.ot ? all.filter(r => r.type === state.ot) : all;
+  let h = `<div class="nv"><div class="chips" role="group" aria-label="Fleet type">
+    <button type="button" class="chip" data-ot="" aria-pressed="${!state.ot}">All fleets<small>${new Set(all.map(r => r.fleet)).size}</small></button>` +
+    types.map(x => `<button type="button" class="chip" data-ot="${esc(x)}" aria-pressed="${x === state.ot}">${esc(x)}<small>${new Set(all.filter(r => r.type === x).map(r => r.fleet)).size}</small></button>`).join("") + `</div>`;
+  if (DATA.overspeed_note) h += `<div class="notice">${esc(DATA.overspeed_note)}</div>`;
+  if (!R.length) return h + `<section class="card"><div class="fd-none">No overspeed ${when}.</div></section></div>`;
+  const fleets = [...groupBy(R, r => r.fleet)].map(([fleet, rs]) => ({fleet, rs, type: rs[0].type, n: rs.length,
+    limit: Math.max(...rs.map(r => r.limit || 0)), max: Math.max(...rs.map(r => r.max || 0)),
+    min: sum(rs, "minutes"), km: sum(rs, "km")})).sort((a, b) => b.n - a.n || b.max - a.max);
+  const top = R.reduce((a, b) => (b.max || 0) > (a.max || 0) ? b : a);
+  h += `<div class="tiles">` +
+    nTile(NV.red, ICON.gauge, "Overspeed events", fmtN(R.length), "", when) +
+    nTile(NV.violet, ICON.truck, "Fleets overspeeding", fmtN(fleets.length), "", state.ot ? esc(state.ot) : "all fleet types") +
+    nTile(NV.amber, ICON.alert, "Highest speed", fmtN(top.max, 0), "km/h", `${esc(top.fleet)} · limit ${fmtN(top.limit, 0)}`) +
+    nTile(NV.blue, ICON.clock, "Time over the limit", fmtN(sum(R, "minutes"), 0), "min", "all events together") +
+    nTile(NV.teal, ICON.road, "Distance over the limit", fmtN(sum(R, "km"), 1), "km", "driven while overspeeding") + `</div>`;
+  // 1. events and top speed of each fleet
+  const opt = nCombo(fleets.map(f => f.fleet), fleets.map(f => f.n), "Events", NV.red, fleets.map(f => f.max), "Max speed km/h");
+  let side = "";
+  if (!day){
+    const days = period(), short = d => d.slice(8) + "-" + d.slice(5, 7);
+    const id = "c" + Math.random().toString(36).slice(2, 9);
+    queue.push({id, opt: fdDays(days.map(short), [{name: "Events", colour: "#d92d20", labels: true,
+      values: days.map(d => R.filter(r => r.date === d).length)}])});
+    side = `<section class="ncard"><h3>Events day by day</h3><p class="cap">How many overspeed events each day.</p><div class="chart" id="${id}" style="height:340px"></div></section>`;
+  }
+  h += nSection(1, "Overspeed by fleet", "Bars: number of overspeed events. Line: the highest speed reached.",
+    nCard("Overspeed events of each fleet", "Sorted by the number of events.", opt), side);
+  // 2. summary table (as the old overspeed e-mail) + remarks
+  const rem = [...groupBy(fleets, f => f.type)].filter(([, fs]) => fs.length > 1).map(([t, fs]) => {
+    const f = fs.reduce((a, b) => b.max > a.max ? b : a);
+    return `<li><b style="display:inline">${esc(f.fleet)}</b> has the highest speed among all ${esc(t)}s: ${fmtN(f.max, 0)} km/h, with ${fmtN(f.min, 0)} minutes over the limit.</li>`; });
+  h += `<div class="sec"><h2>2. Summary</h2><p>One row per fleet.</p></div><section class="card"><table class="ov-table"><thead><tr>
+    <th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th class="n">Speed limit</th><th class="n">Max speed</th>
+    <th class="n">Time over limit</th><th class="n">Distance over limit</th></tr></thead><tbody>` +
+    fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n">${fmtN(f.n)}</td><td class="n">${fmtN(f.limit, 0)} km/h</td>
+      <td class="n hot">${fmtN(f.max, 0)} km/h</td><td class="n">${fmtN(f.min, 0)} min</td><td class="n">${fmtN(f.km, 1)} km</td></tr>`).join("") +
+    `</tbody></table>${rem.length ? `<div class="ov-remarks"><b>Remarks</b><ol>${rem.join("")}</ol></div>` : ""}</section>`;
+  // 3. every event
+  const ev = R.slice().sort((a, b) => a.start < b.start ? -1 : 1);
+  const hm = t => t ? (day ? "" : fmtD(t.slice(0, 10)) + " ") + t.slice(11, 16) : "";
+  h += `<div class="sec"><h2>3. Every overspeed</h2><p>${fmtN(ev.length)} event${ev.length > 1 ? "s" : ""} with the time.</p></div>
+    <section class="card"><details class="ov-details"${ev.length <= 30 ? " open" : ""}><summary>Show all events</summary><div class="ov-scroll"><table class="ov-table"><thead><tr>
+    <th>Fleet Code</th><th>Fleet Type</th><th>Start</th><th>Stop</th><th class="n">Duration</th><th class="n">Distance</th><th class="n">Limit</th><th class="n">Max speed</th></tr></thead><tbody>` +
+    ev.map(r => `<tr><td><b>${esc(r.fleet)}</b></td><td>${esc(r.type)}</td><td>${hm(r.start)}</td><td>${hm(r.stop)}</td>
+      <td class="n">${fmtN(r.minutes, 0)} min</td><td class="n">${fmtN(r.km, 2)} km</td><td class="n">${fmtN(r.limit, 0)}</td><td class="n hot">${fmtN(r.max, 0)} km/h</td></tr>`).join("") +
+    `</tbody></table></div></details></section></div>`;
+  return h;
+}
+document.addEventListener("toggle", () => { if (window.__fit) window.__fit(); }, true);   // "Show all events"
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-ot]"); if (!c) return;
+  state.ot = c.dataset.ot; render();
+});
 function render(){
   setupAreas();
   { const one = !twoShifts(), lab = $("shift").closest("label"); lab.hidden = one; if (one) $("shift").value = ""; }
@@ -947,14 +1064,17 @@ function render(){
   $("notice").innerHTML = note;
   const days = period();
   const kindName = {daily: "Daily", weekly: "Weekly", monthly: "Monthly"}[state.kind] || "";
-  const title = [siteName(), kindName, "Fleet Report"].filter(Boolean).join(" ");
+  const title = [siteName(), kindName, state.page === "overspeed" ? "Overspeed Report" : "Fleet Report"].filter(Boolean).join(" ");
   $("title").textContent = title;
   const shTxt = {D: " · Day shift", N: " · Night shift"}[$("shift").value] || "";
   $("sub").textContent = (!days.length ? "" : isDaily() ? `Daily report · ${fmtD(days[0])}` :
     `${fmtD($("start").value)} to ${fmtD($("end").value)} · ${days.length} day${days.length > 1 ? "s" : ""} with data`) + shTxt;
   document.title = title;
   if (FD_CHART){ FD_CHART.dispose(); FD_CHART = null; }
-  $("report").innerHTML = buildNew();
+  $("report").innerHTML = state.page === "overspeed" ? buildOverspeed() : buildNew();
+  if (window.__fit) window.__fit();
+  document.querySelectorAll("#menuList [data-page]").forEach(b => b.toggleAttribute("aria-current", b.dataset.page === state.page));
+  if (document.querySelector("#menuList [aria-current]")) document.querySelector("#menuList [aria-current]").setAttribute("aria-current", "page");
   drawQueue();
   const tipOpt = $("csvkind").querySelector('[value="tips"]');
   tipOpt.hidden = !DATA.tips.some(r => r.site === siteKey());
@@ -1413,12 +1533,12 @@ function downloadLiveReport(){
   const s = $("start").value, e = $("end").value, site = siteKey();
   const inP = r => r.site === site && r.date >= s && r.date <= e;
   const data = {fuel: DATA.fuel.filter(inP), util: DATA.util.filter(inP), tips: (DATA.tips || []).filter(inP),
-    drop: (DATA.drop || []).filter(inP),
+    drop: (DATA.drop || []).filter(inP), overspeed: (DATA.overspeed || []).filter(inP),
     site, sites: (DATA.sites || []).filter(x => x.key === site), staff: false, error: null, site_errors: {},
     waiting: [], waiting_why: {}, read_at: DATA.read_at || ""};
   const pressed = document.querySelector('#kind button[aria-pressed="true"]');
   const saved = {start: s, end: e, kind: pressed ? pressed.dataset.k : "", shift: $("shift").value,
-    area: curArea(), tf: {...state.tf}, remView: state.remView, view: state.view, nt: state.nt,
+    area: curArea(), tf: {...state.tf}, remView: state.remView, view: state.view, nt: state.nt, page: state.page, ot: state.ot,
     made: new Date().toLocaleString("en-GB", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}).replace(/\//g, "-")};
   const safe = o => JSON.stringify(o).replace(/</g, "\\u003c");
   const a = PAGE_SRC.indexOf("window.__DATA = "), b = PAGE_SRC.indexOf("\nconst OFFLINE = window.__OFFLINE;");
@@ -1426,7 +1546,7 @@ function downloadLiveReport(){
   const html = PAGE_SRC.slice(0, a)
     + `window.__DATA = ${safe(data)};\nwindow.__ME = ${safe({user: "", staff: false})};\nwindow.__OFFLINE = ${safe(saved)};`
     + PAGE_SRC.slice(b) + "\n<style>html,body{overflow:auto!important}</style>\n</body>\n</html>\n";
-  saveFile(`${siteName()}${areaTag()} fleet report ${tag()}.html`, new Blob([html], {type: "text/html"}));
+  saveFile(`${siteName()}${areaTag()} ${state.page === "overspeed" ? "overspeed" : "fleet"} report ${tag()}.html`, new Blob([html], {type: "text/html"}));
 }
 function downloadOriginalReport(){
   const b = $("download"), t = b.textContent;
@@ -1452,7 +1572,23 @@ function loadExcelJs(){
 }
 const dmy = iso => iso.split("-").reverse().join("/");
 const NA_ = {error: "#N/A"};
+async function downloadOverspeedExcel(){
+  const b = $("csv"), t = b.textContent;
+  b.disabled = true; b.textContent = "Making Excel ...";
+  try{
+    await loadExcelJs();
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Overspeed");
+    ws.addRow(["Date", "Shift", "Fleet Code", "Fleet Type", "Start Time", "Stop Time", "Duration (min)", "Distance (km)", "Speed Limit", "Max Speed"]);
+    ovRows().filter(r => !state.ot || r.type === state.ot).sort((a, c) => a.start < c.start ? -1 : 1)
+      .forEach(r => ws.addRow([dmy(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.fleet, r.type, r.start, r.stop, r.minutes, r.km, r.limit, r.max]));
+    ws.getRow(1).font = {bold: true};
+    ws.columns.forEach(c => c.width = 16);
+    const buf = await wb.xlsx.writeBuffer();
+    saveFile(`${siteName()} overspeed ${tag()}.xlsx`, new Blob([buf], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  } finally { b.disabled = false; b.textContent = t; }
+}
 async function downloadExcel(){
+  if (state.page === "overspeed") return downloadOverspeedExcel();
   const b = $("csv"), t = b.textContent;
   b.disabled = true; b.textContent = "Making Excel ...";
   try{
