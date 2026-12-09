@@ -1126,7 +1126,7 @@ const nEmpty = (title, text, cls = "") => `<section class="ncard ${cls}"><h3>${t
 const nBase = () => ({animation: true, animationDuration: 400, textStyle: {fontFamily: FONT},
   tooltip: {confine: true, valueFormatter: v => v == null ? "–" : fmtN(v, 1)}});
 // bars for each fleet (sorted, biggest first) + an optional line on the right axis
-function nCombo(names, bars, barName, colour, line, lineName, unit){
+function nCombo(names, bars, barName, colour, line, lineName, unit, line2, line2Name){
   const n = names.length, labels = n <= 16;
   return {...nBase(), tooltip: {...nBase().tooltip, trigger: "axis", axisPointer: {type: "shadow"}},
     legend: {top: 0, right: 0, icon: "roundRect", itemWidth: 12, itemHeight: 8, textStyle: {color: "#475467", fontWeight: 600}},
@@ -1139,7 +1139,19 @@ function nCombo(names, bars, barName, colour, line, lineName, unit){
     series: [{name: barName, type: "bar", barMaxWidth: 34, itemStyle: {color: typeof colour === "function" ? NV.green : colour},
         data: bars.map((v, i) => ({value: r2(v), itemStyle: {color: typeof colour === "function" ? colour(v) : colour, borderRadius: [6, 6, 0, 0]}})),
         label: {show: labels, position: "top", color: "#344054", fontWeight: 700, fontSize: 11, formatter: p => p.value == null ? "" : fmtN(p.value, 0) + (unit === "%" ? "%" : "")}},
-      ...(line ? [{name: lineName, type: "line", yAxisIndex: 1, data: line.map(r2), symbol: "circle", symbolSize: 6, lineStyle: {width: 2.5, color: NV.navy}, itemStyle: {color: NV.navy}}] : [])]};
+      ...(line ? [{name: lineName, type: "line", yAxisIndex: 1, data: line.map(r2), symbol: "circle", symbolSize: 6, lineStyle: {width: 2.5, color: NV.navy}, itemStyle: {color: NV.navy}}] : []),
+      ...(line2 ? [{name: line2Name, type: "line", yAxisIndex: 1, data: line2.map(r2), symbol: "diamond", symbolSize: 7,
+        lineStyle: {width: 2.5, color: NV.amber, type: "dashed"}, itemStyle: {color: NV.amber},
+        label: {show: labels, position: "top", color: "#b54708", fontWeight: 700, fontSize: 10.5,
+          formatter: p => p.value == null ? "" : fmtN(p.value, 2) + " km/L"}}] : [])]};
+}
+// HMV (trucks, buses ...) drive: km per litre and litres per hour. HEMM (excavators, dozers ...)
+// work in place: litres per hour only (user 09-12-2026). From the sheet's "Perf. Group".
+const HEMM_TYPES = ["EXCAVATOR", "DOZER", "WHEEL DOZER", "WHEEL LOADER", "BACKHOE LOADER", "COMPACTOR", "GRADER", "HYDRA", "D.G SET"];
+function isHMV(type, utilRows){
+  const g = utilRows.filter(r => r.type === type && r.group).map(r => r.group.toUpperCase());
+  if (g.length){ const hmv = g.filter(x => x.includes("HMV")).length; return hmv * 2 > g.length; }
+  return !HEMM_TYPES.includes(type);
 }
 function nDonut(items, centre, sub){
   return {...nBase(), tooltip: {trigger: "item", formatter: p => `${esc(p.name)}: <b>${fmtN(p.value, 0)}</b> (${p.percent}%)`},
@@ -1203,9 +1215,12 @@ function buildNew(){
   const active = new Set(R.fuelH.map(r => r.fleet)).size;
   const issueRows = [...R.remarked, ...R.tipsRem], issueFleets = new Set(issueRows.map(r => r.fleet));
   const u = R.util.length ? 100 * mean(R.util, "util") : null, tips = R0.tipsAll.length > 0;
+  const hmv = isHMV(t, R0.utilAll);
+  const driven = eff.filter(r => (r.dist || 0) > 0), kmpl = sum(driven, "cons") ? sum(driven, "dist") / sum(driven, "cons") : null;
   h += `<div class="tiles">` +
     nTile(NV.blue, ICON.fuel, "Fuel used", fmtN(sum(R.fuelAll, "cons")), "L", isDaily() ? "in this day" : `in ${period().length} days`) +
     nTile(NV.amber, ICON.burn, "Average burn", fmtN(eh ? ec / eh : null, 1), "l/hr", "litres per engine hour") +
+    (hmv ? nTile(NV.blue, ICON.road, "Mileage", fmtN(kmpl, 2), "km/L", "km per litre") : "") +
     nTile(NV.green, ICON.gauge, "Utilization", fmtN(u, 0), "%", u == null ? "" : u >= 70 ? "Good" : u >= 40 ? "Medium" : "Low") +
     nTile(NV.violet, ICON.truck, "Fleets working", fmtN(active), `of ${fmtN(fleetsOf(t))}`, esc(t)) +
     nTile(NV.red, ICON.alert, "Fleets with issues", fmtN(issueFleets.size), "", issueFleets.size ? "see Remarks below" : "all good");
@@ -1214,12 +1229,14 @@ function buildNew(){
 
   let n = 0;
   // 1. Consumption
-  const consP = a => perFleet(a, g => ({c: sum(g, "cons"), l: mean(g, "lphr")})).sort((a, b) => b.c - a.c);
-  const consO = cp => cp.length ? nCombo(cp.map(r => r.fleet), cp.map(r => r.c), "Litres", NV.blue, cp.map(r => r.l), "l/hr") : null;
+  const consP = a => perFleet(a, g => ({c: sum(g, "cons"), l: mean(g, "lphr"), k: mean(g, "kmpl")})).sort((a, b) => b.c - a.c);
+  const consO = cp => cp.length ? nCombo(cp.map(r => r.fleet), cp.map(r => r.c), "Litres", NV.blue, cp.map(r => r.l), "l/hr", "",
+    hmv ? cp.map(r => r.k) : null, "km/L") : null;
   const cp = consP(R.fuel);
-  h += nSection(++n, "Consumption", "Litres used by each fleet, and litres per engine hour.",
-    cp.length && nPairs() ? nPair(`Fuel used by each ${esc(t)}`, "Bars: litres used. Line: litres per hour.", R.fuel, a => consO(consP(a))) :
-    cp.length ? nCard(`Fuel used by each ${esc(t)}`, "Bars: litres used. Line: litres per hour.", nCombo(cp.map(r => r.fleet), cp.map(r => r.c), "Litres", NV.blue, cp.map(r => r.l), "l/hr"))
+  const consCap = hmv ? "Bars: litres used. Lines: litres per hour and km per litre." : "Bars: litres used. Line: litres per hour.";
+  h += nSection(++n, "Consumption", hmv ? "Litres used by each fleet, litres per engine hour and km per litre." : "Litres used by each fleet, and litres per engine hour.",
+    cp.length && nPairs() ? nPair(`Fuel used by each ${esc(t)}`, consCap, R.fuel, a => consO(consP(a))) :
+    cp.length ? nCard(`Fuel used by each ${esc(t)}`, consCap, consO(cp))
       : nEmpty(`Fuel used by each ${esc(t)}`, t === BOWSER ? "The diesel bowser fills the other fleets, so its fuel is not counted here." : "No fuel consumption without remarks in these days."),
     cp.length ? nSide("Fuel used", R.fuel, "cons", NV.blue, false) : "");
   // 2. Utilization
