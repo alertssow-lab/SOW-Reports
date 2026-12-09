@@ -229,6 +229,9 @@ html,body{overflow:hidden}
 .fd-card.open{box-shadow:0 4px 16px rgba(16,24,40,.12)}
 .fd-tip{width:340px}
 .fd-eq{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.12)}
+.nv .tiles .tile.tile-drop .v{color:#d92d20}
+.nv .tiles .tile.tile-drop .ic{background:rgba(217,45,32,.12);color:#d92d20}
+.drop-alert{color:#d92d20;font-weight:800}
 .fd-card a{color:#3b5bdb;font-weight:700;text-decoration:none}
 .fd-card a:hover{text-decoration:underline}
 .fd-card li i{font-style:normal;display:inline-block;width:52px;font-weight:700;color:var(--ink-3);font-size:12px;text-transform:uppercase}
@@ -1019,9 +1022,7 @@ function nCombo(names, bars, barName, colour, line, lineName, unit, line2, line2
         label: {show: labels, position: "top", color: "#344054", fontWeight: 700, fontSize: 11, formatter: p => p.value == null ? "" : fmtN(p.value, 0) + (unit === "%" ? "%" : "")}},
       ...(line ? [{name: lineName, type: "line", yAxisIndex: 1, data: line.map(r2), symbol: "circle", symbolSize: 6, lineStyle: {width: 2.5, color: NV.navy}, itemStyle: {color: NV.navy}}] : []),
       ...(line2 ? [{name: line2Name, type: "line", yAxisIndex: 1, data: line2.map(r2), symbol: "diamond", symbolSize: 7,
-        lineStyle: {width: 2.5, color: NV.amber, type: "dashed"}, itemStyle: {color: NV.amber},
-        label: {show: labels, position: "top", color: "#b54708", fontWeight: 700, fontSize: 10.5,
-          formatter: p => p.value == null ? "" : fmtN(p.value, 2) + " km/L"}}] : [])]};
+        lineStyle: {width: 2.5, color: NV.amber, type: "dashed"}, itemStyle: {color: NV.amber}}] : [])]};
 }
 // HMV (trucks, buses ...) drive: km per litre and litres per hour. HEMM (excavators, dozers ...)
 // work in place: litres per hour only (user 09-12-2026). From the sheet's "Perf. Group".
@@ -1101,7 +1102,15 @@ function buildNew(){
     (hmv ? nTile(NV.blue, ICON.road, "Mileage", fmtN(kmpl, 2), "km/L", "km per litre") : "") +
     nTile(NV.green, ICON.gauge, "Utilization", fmtN(u, 0), "%", u == null ? "" : u >= 70 ? "Good" : u >= 40 ? "Medium" : "Low") +
     nTile(NV.violet, ICON.truck, "Fleets working", fmtN(active), `of ${fmtN(fleetsOf(t))}`, esc(t)) +
-    nTile(NV.red, ICON.alert, "Fleets with issues", fmtN(issueFleets.size), "", issueFleets.size ? "see Remarks below" : "all good");
+    nTile(NV.red, ICON.alert, "Fleets with issues", fmtN(issueFleets.size), "", issueFleets.size ? "see Remarks below" : "all good") +
+    (() => {                                    // fuel drop at a glance (all fleets of the site), user 09-12-2026
+      if (!Array.isArray(DATA.drop)) return "";
+      const dr = dropRows(), n = dr.length, nf = new Set(dr.map(r => r.fleet)).size;
+      const when = isDaily() ? "on this day" : "in these days";
+      return nTile(NV.red, ICON.fill, "Fuel drop", n ? fmtN(sum(dr, "drop"), 0) : "0", "L",
+        n ? `<b class="drop-alert">${n} drop${n > 1 ? "s" : ""}${nf !== n ? ` · ${nf} fleet${nf > 1 ? "s" : ""}` : ""}</b> ${when}` : `none ${when}`)
+        .replace('class="tile"', `class="tile${n ? " tile-drop" : ""}"`);
+    })();
   if (tips && R.tipsAll.length) h += nTile(NV.teal, ICON.trips, "Total trips", fmtN(sum(R.tipsAll, "trips")), "", `${fmtN(sum(R.tipsAll, "bcm"))} BCM`);
   h += `</div>`;
 
