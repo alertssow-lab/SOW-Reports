@@ -41,7 +41,7 @@ button,select,input{font:inherit;color:inherit}
 .btn:disabled{opacity:.6;cursor:wait}
 .topbar{justify-content:space-between;padding:12px 22px}
 .tgroup{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:#16263f;border:1px solid #2b4466;border-radius:11px;padding:6px 12px}
-.tgroup.actions{background:none;padding:0}
+.tgroup.actions{background:none;padding:0;border:0!important}
 .btn.excel{background:#21a366;color:#fff}
 .topbar label select,.topbar label input{min-width:130px}
 .topbar .right{margin-left:0;display:flex;align-items:center;gap:12px;font-size:13px;color:#dbe4f0}
@@ -208,7 +208,7 @@ html,body{overflow:hidden}
 .fd-sum{margin:2px 0 14px;font-size:15px;color:var(--ink-2)}
 .fd-sum b{color:#d92d20;font-size:17px}
 .fd-none{padding:14px 16px;border-radius:12px;background:#f0fdf4;color:#166534;font-weight:700}
-.fd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.fd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:start}
 .fd-card{border:1px solid var(--line);border-left:5px solid #d92d20;border-radius:12px;padding:14px 16px;background:var(--card)}
 .fd-card.pump{border-left-color:#f59e0b}
 .fd-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
@@ -224,6 +224,10 @@ html,body{overflow:hidden}
 .fd-chart{height:120px;margin-top:8px}
 .fd-chart.bars{height:96px}
 .fd-chart.wf{height:165px}
+.fd-card[data-fd]{cursor:pointer;transition:box-shadow .15s,border-color .15s}
+.fd-card[data-fd]:hover{box-shadow:0 2px 10px rgba(16,24,40,.08)}
+.fd-card[data-fd]:focus-visible{outline:2px solid #3b5bdb;outline-offset:2px}
+.fd-card.open{box-shadow:0 4px 16px rgba(16,24,40,.12)}
 .fd-tip{width:340px}
 .fd-eq{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.12)}
 .fd-card li i{font-style:normal;display:inline-block;width:52px;font-weight:700;color:var(--ink-3);font-size:12px;text-transform:uppercase}
@@ -326,7 +330,6 @@ html,body{overflow:hidden}
     <div class="brandmark"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></span>SoW Fleet</div>
     <label id="sitepick" hidden>Site <select id="site"></select></label>
     <div class="seg" id="kind" aria-label="Quick dates"><button data-k="daily" aria-pressed="true">Daily</button><button data-k="weekly">Weekly</button><button data-k="monthly">Monthly</button></div>
-    <div class="seg" id="viewseg" aria-label="Look"><button data-v="classic" aria-pressed="true">Classic</button><button data-v="new" aria-pressed="false">New look<span class="tag">TESTING</span></button></div>
     <div class="tgroup">
     <label id="l-area" hidden>Group <select id="area"></select></label>
     <label>Shift <select id="shift"><option value="">Both shifts</option><option value="D">Day shift</option><option value="N">Night shift</option></select></label>
@@ -540,8 +543,7 @@ window.fetch = (orig => async (url, opts) => {
 })(window.fetch.bind(window));
 post = async () => ({ok: true, d: {}});
 
-let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list", view:"classic", nt:""};
-try{ if (!OFFLINE && localStorage.getItem("sow_view") === "new") state.view = "new"; }catch(e){}
+let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list", view:"new", nt:""};
 const CHARTS = [];
 
 // ---------------------------------------------------------------- data
@@ -768,6 +770,8 @@ function fdLine(r, fills){
   const fillLab = fills.length ? "Filled " + fills[0].time : "FPAS fill";
   const lab = (txt, pos, colour) => ({show: true, position: pos, formatter: txt, color: colour || "#344054", fontWeight: 800, fontSize: 11});
   const lo = Math.min(start, end, pre), hi = Math.max(after, should);
+  const small = (should - end) < (hi - lo) * 0.25;      // short red bar: its text goes under "should be"
+  const rich = {m: {color: "#d92d20", fontWeight: 800, fontSize: 11, lineHeight: 15}};
   return {animation: false, textStyle: {fontFamily: FONT}, grid: {left: 34, right: 92, top: 22, bottom: 22, containLabel: false},
     tooltip: {show: false},
     xAxis: {type: "category", data: ["Start", fillLab, "End"], boundaryGap: false, axisTick: {show: false},
@@ -779,19 +783,22 @@ function fdLine(r, fills){
        data: [{value: [0, start], label: lab(fmtN(start, 0) + " L", "top")},
               {value: [1, pre], symbolSize: 0},
               {value: [1, after], label: lab("+" + fmtN(gave, 0) + " L", "left", "#2f9e6b"), itemStyle: {color: "#2f9e6b"}},
-              {value: [2, end], label: lab(fmtN(end, 0) + " L", "right")}]},
+              {value: [2, end], label: lab(fmtN(end, 0) + " L", small ? "bottom" : "right")}]},
       {type: "line", name: "Should be", symbol: "circle", symbolSize: 6, lineStyle: {width: 2, type: "dashed", color: "#98a2b3"},
        itemStyle: {color: "#98a2b3"},
-       data: [{value: [1, after], symbolSize: 0}, {value: [2, should], label: lab("should be " + fmtN(should, 0), "right", "#667085")}]},
+       data: [{value: [1, after], symbolSize: 0}, {value: [2, should], label: small
+         ? {...lab("should be " + fmtN(should, 0) + "\n{m|" + fmtN(miss, 0) + " L missing}", "right", "#667085"), rich, lineHeight: 15}
+         : lab("should be " + fmtN(should, 0), "right", "#667085")}]},
       {type: "line", name: "Missing", symbol: "circle", symbolSize: 0, lineStyle: {width: 7, color: "#d92d20", cap: "round"}, z: 5,
-       data: [[2, end], {value: [2, (end + should) / 2], label: lab(fmtN(miss, 0) + " L\nmissing", "right", "#d92d20")}, [2, should]]}]};
+       data: [[2, end], {value: [2, (end + should) / 2], label: small ? {show: false} : lab(fmtN(miss, 0) + " L\nmissing", "right", "#d92d20")}, [2, should]]}]};
 }
 // pump: the meter line goes up by what really came out; dashed = what was recorded;
 // the orange bar between them = litres that left the pump without a record
 function pumpLine(rec, gap, fromLab, toLab){
-  const meter = rec + gap;
+  const meter = rec + gap, small = gap < meter * 0.5;
+  const rich = {o: {color: "#b54708", fontWeight: 800, fontSize: 11, lineHeight: 15}};
   const lab = (txt, pos, colour) => ({show: true, position: pos, formatter: txt, color: colour || "#344054", fontWeight: 800, fontSize: 11});
-  return {animation: false, textStyle: {fontFamily: FONT}, grid: {left: 34, right: 100, top: 22, bottom: 22, containLabel: false},
+  return {animation: false, textStyle: {fontFamily: FONT}, grid: {left: 34, right: 112, top: 30, bottom: 22, containLabel: false},
     tooltip: {show: false},
     xAxis: {type: "category", data: [fromLab, toLab], boundaryGap: false, axisTick: {show: false},
       axisLine: {lineStyle: {color: "#e4e7ec"}}, axisLabel: {color: "#475467", fontSize: 10.5, fontWeight: 700, margin: 7}},
@@ -799,11 +806,13 @@ function pumpLine(rec, gap, fromLab, toLab){
     series: [
       {type: "line", name: "Meter", symbolSize: 7, lineStyle: {width: 3, color: "#3b5bdb"}, itemStyle: {color: "#3b5bdb"},
        areaStyle: {color: "#3b5bdb", opacity: .07},
-       data: [{value: [0, 0], label: lab("meter", "top")}, {value: [1, meter], label: lab("meter +" + fmtN(meter, 0), "right")}]},
+       data: [{value: [0, 0], label: lab("meter", "top")}, {value: [1, meter], label: small
+         ? {...lab("meter +" + fmtN(meter, 0) + "\n{o|" + fmtN(gap, 0) + " L not recorded}", "right"), rich, lineHeight: 15, offset: [0, -8]}
+         : lab("meter +" + fmtN(meter, 0), "right")}]},
       {type: "line", name: "Recorded", symbolSize: 6, lineStyle: {width: 2, type: "dashed", color: "#98a2b3"}, itemStyle: {color: "#98a2b3"},
-       data: [[0, 0], {value: [1, rec], label: lab("recorded " + fmtN(rec, 0), "right", "#667085")}]},
+       data: [[0, 0], {value: [1, rec], label: {...lab("recorded " + fmtN(rec, 0), "right", "#667085"), offset: [0, small ? 8 : 0]}}]},
       {type: "line", name: "Gap", symbol: "circle", symbolSize: 0, lineStyle: {width: 7, color: "#f59e0b", cap: "round"}, z: 5,
-       data: [[1, rec], {value: [1, (rec + meter) / 2], label: lab(fmtN(gap, 0) + " L\nnot recorded", "right", "#b54708")}, [1, meter]]}]};
+       data: [[1, rec], {value: [1, (rec + meter) / 2], label: small ? {show: false} : lab(fmtN(gap, 0) + " L\nnot recorded", "right", "#b54708")}, [1, meter]]}]};
 }
 function fdWaterfall(r){
   const start = r.start || 0, gave = r.disp || 0, burn = Math.max(0, r.burn || 0), end = r.end || 0;
@@ -826,6 +835,37 @@ function barsOpt(labels, values, colours){
     series: [{type: "bar", barWidth: 13, data: values.map((v, i) => bar(v, colours[i])),
       label: {show: true, position: "right", fontWeight: 700, fontSize: 11.5, color: "#344054", formatter: p => fmtN(p.value, 0) + " L"}}]};
 }
+// a fuel-drop card shows its graph only when it is clicked; a click anywhere else
+// (another card, the page) closes it again - one graph open at a time
+const FD_OPTS = {};
+let FD_CHART = null;
+function closeFd(){
+  if (FD_CHART){ const i = CHARTS.indexOf(FD_CHART); if (i >= 0) CHARTS.splice(i, 1); FD_CHART.dispose(); FD_CHART = null; }
+  document.querySelectorAll(".fd-card.open").forEach(c => {
+    c.classList.remove("open"); c.setAttribute("aria-expanded", "false");
+    const el = $(c.dataset.fd); if (el) el.hidden = true;
+  });
+}
+function openFd(card){
+  const id = card.dataset.fd, el = $(id), opt = FD_OPTS[id]; if (!el || !opt) return;
+  card.classList.add("open"); card.setAttribute("aria-expanded", "true"); el.hidden = false;
+  FD_CHART = DARK.matches ? echarts.init(el, "dark") : echarts.init(el);
+  FD_CHART.setOption(DARK.matches ? {...darkOpt(opt), backgroundColor: "transparent"} : opt);
+  CHARTS.push(FD_CHART);
+  if (window.__fit) window.__fit();
+}
+document.addEventListener("click", e => {
+  const card = e.target.closest(".fd-card[data-fd]");
+  const was = card && card.classList.contains("open");
+  closeFd();
+  if (card && !was) openFd(card);
+  else if (window.__fit) window.__fit();
+});
+document.addEventListener("keydown", e => {
+  const card = e.target.closest && e.target.closest(".fd-card[data-fd]");
+  if (card && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); card.click(); }
+  if (e.key === "Escape") closeFd();
+});
 function fpasSection(n){
   // Simple view for everyone (user 08-12-2026): only the fuel drops, one card each, with times.
   const {disp, drop} = fpasRows();
@@ -865,22 +905,22 @@ function fpasSection(n){
     // a graph on every card: the sum as steps (start + FPAS - engine = should be; end; the red gap is missing)
     const id = "c" + Math.random().toString(36).slice(2, 9);
     graphs.push({id, r, fills});
-    const chart = `<div class="fd-chart wf" id="${id}"></div>`;
-    h += `<div class="fd-card"><div class="fd-top"><div><b>${esc(r.fleet)}</b><span>${esc(r.type)}${day ? "" : " · " + fmtD(r.date)}</span></div>
+    const chart = `<div class="fd-chart wf" id="${id}" hidden></div>`;
+    h += `<div class="fd-card" data-fd="${id}" tabindex="0" role="button" aria-expanded="false"><div class="fd-top"><div><b>${esc(r.fleet)}</b><span>${esc(r.type)}${day ? "" : " · " + fmtD(r.date)}</span></div>
       <div class="fd-l">${fmtN(r.missing, 0)} L<small>missing</small></div></div>
       <ul><li><i>Filled</i>${fmtN(r.disp, 0)} L by FPAS${t ? ` at ${t}` : ""}</li>
       </ul>${chart}</div>`;
   }
-  graphs.forEach(g => queue.push({id: g.id, opt: fdLine(g.r, g.fills)}));
+  graphs.forEach(g => { FD_OPTS[g.id] = fdLine(g.r, g.fills); });
   for (const r of pump){
-    h += `<div class="fd-card pump"><div class="fd-top"><div><b>${esc(r.bowser)}</b><span>pump / bowser${day ? "" : " · " + fmtD(r.date)}</span></div>
+    const pid = "c" + Math.random().toString(36).slice(2, 9);
+    h += `<div class="fd-card pump" data-fd="${pid}" tabindex="0" role="button" aria-expanded="false"><div class="fd-top"><div><b>${esc(r.bowser)}</b><span>pump / bowser${day ? "" : " · " + fmtD(r.date)}</span></div>
       <div class="fd-l">${fmtN(r.diff, 0)} L<small>not recorded</small></div></div>
       <ul><li><i>When</i>${r.prev ? `between ${when(r.prev)} and ${when(r)}` : `before ${when(r)}`}</li>
       <li><i>Meter</i>${fmtN(r.diff, 0)} L more than recorded</li></ul>${(() => {
-        const id = "c" + Math.random().toString(36).slice(2, 9);
         const rec = r.litres || 0, gap = r.diff || 0;
-        queue.push({id, opt: pumpLine(rec, gap, r.prev ? when(r.prev) : "Before", when(r))});
-        return `<div class="fd-chart wf" id="${id}"></div>`; })()}</div>`;
+        FD_OPTS[pid] = pumpLine(rec, gap, r.prev ? when(r.prev) : "Before", when(r));
+        return `<div class="fd-chart wf" id="${pid}" hidden></div>`; })()}</div>`;
   }
   return h + `</div></section>`;
 }
@@ -957,12 +997,15 @@ function render(){
   else note = siteWhyNotice(DATA);
   $("notice").innerHTML = note;
   const days = period();
-  $("title").textContent = siteName() ? `${siteName()} fleet report` : "Fleet report";
+  const kindName = {daily: "Daily", weekly: "Weekly", monthly: "Monthly"}[state.kind] || "";
+  const title = [siteName(), kindName, "Fleet Report"].filter(Boolean).join(" ");
+  $("title").textContent = title;
   const shTxt = {D: " · Day shift", N: " · Night shift"}[$("shift").value] || "";
   $("sub").textContent = (!days.length ? "" : isDaily() ? `Daily report · ${fmtD(days[0])}` :
     `${fmtD($("start").value)} to ${fmtD($("end").value)} · ${days.length} day${days.length > 1 ? "s" : ""} with data`) + shTxt;
-  document.title = siteName() ? `${siteName()} fleet report` : "Fleet report";
-  $("report").innerHTML = state.view === "new" ? buildNew() : build();
+  document.title = title;
+  if (FD_CHART){ FD_CHART.dispose(); FD_CHART = null; }
+  $("report").innerHTML = buildNew();
   drawQueue();
   const tipOpt = $("csvkind").querySelector('[value="tips"]');
   tipOpt.hidden = !DATA.tips.some(r => r.site === siteKey());
@@ -1152,7 +1195,7 @@ document.addEventListener("click", e => {
   setView(b.dataset.v); render();
 });
 function setView(v){
-  state.view = v === "new" ? "new" : "classic";
+  state.view = "new";        // only the new look is kept (user 09-12-2026)
   document.querySelectorAll("#viewseg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === state.view));
   if (!OFFLINE) try{ localStorage.setItem("sow_view", state.view); }catch(e){}
 }
@@ -1619,6 +1662,7 @@ if (!OFFLINE) setInterval(() => { if (!$("app").hidden) load(false); }, 5 * 60 *
   function fit(){ try{ const f = window.frameElement; if (!f) return;
     const h = Math.ceil(contentHeight()) + 12;
     if (Math.abs(f.offsetHeight - h) > 2){ f.style.height = h + "px"; f.setAttribute("height", h); } }catch(e){} }
+  window.__fit = () => setTimeout(fit, 30);
   new ResizeObserver(fit).observe(document.documentElement);
   window.addEventListener("load", fit); setInterval(fit, 1500);
 })();
