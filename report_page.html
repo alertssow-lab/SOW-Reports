@@ -445,19 +445,20 @@ function ganttOption(issues, days){
   const colour = remarkHex;   // the same colours as the pie chart and the table
   const split = twoShifts(), half = one && split;
   const step = half ? DAY / 2 : DAY;                        // one day on a two-shift site: Day / Night halves
-  // every day is two halves on a two-shift site (user 09-12-2026): a night-shift-only remark is
-  // a half bar (12:00-24:00 of that day), a day-shift-only one the first half
-  const slotStep = split ? DAY / 2 : DAY;
-  const slot = i => new Date(i.date + "T00:00:00").getTime() + (split && i.shift === "N" ? DAY / 2 : 0);
+  // several days on a two-shift site (user 09-12-2026): each fleet row has two lanes -
+  // Day shift bar a little UP, Night shift bar a little DOWN (whole days on the time axis)
+  const lanes = split && !one;
+  const slotStep = half ? DAY / 2 : DAY;
+  const slot = i => new Date(i.date + "T00:00:00").getTime() + (half && i.shift === "N" ? DAY / 2 : 0);
   // runs of consecutive slots per fleet + remark
   const runs = [];
-  for (const [key, a] of groupBy(issues, i => i.fleet + "\u0000" + i.remark)){
-    const [fleet, remark] = key.split("\u0000");
+  for (const [key, a] of groupBy(issues, i => i.fleet + "\u0000" + i.remark + "\u0000" + (lanes ? (i.shift === "N" ? "N" : "D") : ""))){
+    const [fleet, remark, lane] = key.split("\u0000");
     const ts = [...new Set(a.map(slot))].sort((x, y) => x - y);
     let s = ts[0], e = ts[0];
     for (const t of ts.slice(1).concat([null])){
       if (t !== null && t - e <= slotStep + 1) { e = t; continue; }
-      runs.push({fleet, remark, s, e: e + slotStep});
+      runs.push({fleet, remark, lane, s, e: e + slotStep});
       if (t !== null) { s = e = t; }
     }
   }
@@ -478,7 +479,6 @@ function ganttOption(issues, days){
   const axisBase = {type: "time", min: t0, max: t1, interval: step, minInterval: step, maxInterval: step, splitLine: grid,
     axisLine: {lineStyle: {color: ink}}, axisTick: {show: true, lineStyle: {color: ink}}};
   const shiftName = v => (v - t0) % DAY === 0 ? "Day shift" : "Night shift";
-  const halfLines = split && !one && span <= 31;            // a faint line at 12:00 of each day: Day | Night
   const opt = {
     animation: false, textStyle: {fontFamily: "DejaVu Sans, Segoe UI, Arial, sans-serif", color: ink},
     title: {text: title, left: "center", top: 4, textStyle: {fontSize: 17, fontWeight: "normal", color: ink}},
@@ -490,9 +490,8 @@ function ganttOption(issues, days){
     toolbox: {right: 6, bottom: 4, itemSize: 15, iconStyle: {borderColor: "#98a2b3"},
       feature: {saveAsImage: {title: "Download", name: "fleet issues", pixelRatio: 2, backgroundColor: "#fff"}}},
     tooltip: {formatter: p => {
-      const a = p.value[1], b = p.value[2] - slotStep;
-      const at = v => iso(v) + (split ? " " + shiftName(v) : "");
-      return `${esc(p.value[3])}<br>${esc(p.value[4])}<br>${at(a)}${b > a ? " to " + at(b) : ""}`; }},
+      const a = p.value[1], b = p.value[2] - slotStep, sh = ["", " · Day shift", " · Night shift"][p.value[5]] || "";
+      return `${esc(p.value[3])}<br>${esc(p.value[4])}${sh}<br>${iso(a)}${b > a ? " to " + iso(b) : ""}`; }},
     grid: {left: 40, right: gridRight, top, bottom: many ? 62 : 52, containLabel: true, show: true, borderColor: ink, borderWidth: 1},
     xAxis: [
       {...axisBase, position: "bottom", name: "Date", nameLocation: "middle", nameGap: many ? 40 : 30, nameTextStyle: {fontSize: 14, color: ink},
@@ -509,20 +508,16 @@ function ganttOption(issues, days){
       name: k, type: "custom", xAxisIndex: 0, itemStyle: {color: colour(k)},
       renderItem: (params, api) => {
         const y = api.coord([0, api.value(0)])[1], a = api.coord([api.value(1), 0])[0], b = api.coord([api.value(2), 0])[0];
-        const h = Math.max(6, Math.min(9, api.size([0, 1])[1] * 0.28));
-        return {type: "rect", shape: {x: a, y: y - h / 2, width: Math.max(b - a, 2), height: h}, style: api.style()};
+        const row = api.size([0, 1])[1], h = Math.max(5, Math.min(lanes ? 7 : 9, row * (lanes ? 0.2 : 0.28)));
+        const lane = api.value(5), dy = lane === 1 ? -(h * 0.5 + 2) : lane === 2 ? h * 0.5 + 2 : 0;   // Day up, Night down
+        return {type: "rect", shape: {x: a, y: y + dy - h / 2, width: Math.max(b - a, 2), height: h}, style: api.style()};
       },
       encode: {x: [1, 2], y: 0},
-      data: runs.filter(r => r.remark === k).map(r => [fleets.indexOf(r.fleet), r.s, r.e, r.fleet, r.remark])
+      data: runs.filter(r => r.remark === k).map(r => [fleets.indexOf(r.fleet), r.s, r.e, r.fleet, r.remark, r.lane === "D" ? 1 : r.lane === "N" ? 2 : 0])
     }))
   };
-  if (halfLines && opt.series.length){
-    const mids = []; for (let d = 0; d < span; d++) mids.push({xAxis: t0 + d * DAY + DAY / 2});
-    opt.series.forEach(se => se.z = 3);
-    opt.series.push({type: "line", name: "_half", data: [], silent: true, z: 1, xAxisIndex: 0,
-      markLine: {silent: true, symbol: "none", label: {show: false}, z: 1,
-        lineStyle: {color: "#cfcfcf", type: "dotted", width: 1}, data: mids}});
-    opt.title.subtext = "Each day: left half = Day shift, right half = Night shift";
+  if (lanes){
+    opt.title.subtext = "Each fleet: upper bar = Day shift, lower bar = Night shift";
     opt.title.subtextStyle = {color: "#667085", fontSize: 12};
   }
   if (half){
