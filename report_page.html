@@ -614,7 +614,9 @@ function rows(){
   return {fuelAll, utilAll, tipsAll, fuelH,
     remarked: fuelH.filter(r => r.remark),
     fuel: fuelH.filter(r => r.type !== BOWSER && !r.remark),
-    util: utilAll.filter(r => (r.util || 0) > 0),
+    // a fleet cannot be used more than the time it was available: above 100% (engine hours more than the
+    // availability report's time, or no available time -> 150% in the sheet) counts as 100% (user 09-12-2026)
+    util: utilAll.filter(r => (r.util || 0) > 0).map(r => r.util > 1 ? {...r, util: 1, over: r.util} : r),
     tipsRem: tipsAll.filter(r => r.remark), tips: tipsAll.filter(r => !r.remark)};
 }
 
@@ -1217,8 +1219,12 @@ function buildNew(){
     up.length ? nCard(`Utilization of each ${esc(t)}`, "Bars: utilization. Line: engine hours.", nCombo(up.map(r => r.fleet), up.map(r => r.u), "Utilization", utilColour, up.map(r => r.e), "Engine hours", "%"))
       : nEmpty(`Utilization of each ${esc(t)}`, "No fleet was utilized in these days."),
     up.length ? (isDaily() ? nCard(`Average utilization<span class="info" tabindex="0" aria-label="How it is worked out">i<span class="tip">
-      <b>How it is worked out</b><br>For each ${esc(t)}: utilization = engine hours ÷ available hours (from the Fleet Availability Report), at most 150%.
-      A ${esc(t)} with no engine hours counts as 0%.<br>The average is all ${esc(plural(t))} added together ÷ the number of ${esc(plural(t))} (${fmtN(up.length)} this day).<br>
+      <b>How it is worked out</b><br>For each ${esc(t)}: utilization = engine hours ÷ available hours (from the Fleet Availability Report).
+      A ${esc(t)} cannot work longer than it was available, so it counts at most 100%${(() => { const n = new Set(R.util.filter(r => r.over).map(r => r.fleet)).size;
+        return n ? ` (${n} ${esc(n > 1 ? plural(t) : t)} had more engine hours than available hours this day and count${n > 1 ? "" : "s"} as 100%)` : ""; })()}.
+      ${esc(plural(t))} that did not run are left out.<br>
+      <b>Example</b>: 3 ${esc(plural(t))} at 90%, 70% and 100% → (90 + 70 + 100) ÷ 3 = <b>86.7%</b>.<br>
+      The average is all ${esc(plural(t))} added together ÷ the number of ${esc(plural(t))} (${fmtN(up.length)} this day).<br>
       Red: under 40% · Orange: 40–70% · Green: 70% or more.</span></span>`, `All ${esc(plural(t))} together.`, nGauge(u)) : nSide("Utilization", R.util, "util", NV.green, true)) : "");
   // 3. Trips and 4. Production (sites with tips)
   if (tips && R.tipsAll.length){   // only fleet types that make trips (e.g. dump trucks)
