@@ -721,9 +721,9 @@ function redrawKpis(R){ const k = $("kpis"); if (k) k.innerHTML = kpis(R); }
 // ================================================================ Fuel drop (FPAS) - reads the sheet tabs "FPAS" and "Fuel drop"
 const FP_RESULT_COL = {"Fuel drop": "#d92d20", "OK": "#2f9e6b", "No tank sensor": "#98a2b3"};
 function fpasRows(){
-  const site = siteKey(), days = new Set(period());
-  return {disp: (DATA.fpas || []).filter(r => r.site === site && days.has(r.date)),
-          drop: (DATA.drop || []).filter(r => r.site === site && days.has(r.date))};
+  const site = siteKey(), s0 = $("start").value, e0 = $("end").value, inRange = d => !!d && d >= s0 && d <= e0;
+  return {disp: (DATA.fpas || []).filter(r => r.site === site && inRange(r.date)),
+          drop: (DATA.drop || []).filter(r => r.site === site && inRange(r.date))};
 }
 // the tank level in the shift: green line = FPAS fill, red band = when the fuel went
 function fdChart(r, fills){
@@ -835,6 +835,59 @@ function barsOpt(labels, values, colours){
     series: [{type: "bar", barWidth: 13, data: values.map((v, i) => bar(v, colours[i])),
       label: {show: true, position: "right", fontWeight: 700, fontSize: 11.5, color: "#344054", formatter: p => fmtN(p.value, 0) + " L"}}]};
 }
+// Weekly / Monthly: one card per fleet and one per pump with the totals of the period
+// (user 09-12-2026: many daily cards looked messy); its graph shows the litres day by day
+function fdTotals(flagged, pump, disp){
+  const days = []; for (let d = $("start").value; d && d <= $("end").value; d = isoAdd(d, 1)) days.push(d);
+  const short = d => d.slice(8) + "-" + d.slice(5, 7);
+  const dayList = ds => { const u = [...new Set(ds)].sort(); return u.length > 4 ? `${u.length} days` : u.map(d => `<span style="white-space:nowrap">${short(d)}</span>`).join(", "); };
+  const key = t => String(t || "").split(/\s+/).join(" ").toLowerCase();
+  let h = "";
+  const fleets = [...groupBy(flagged, r => key(r.fleet))].map(([, rs]) => ({rs, fleet: rs[0].fleet, type: rs[0].type,
+    missing: sum(rs, "missing"), disp: sum(rs, "disp")})).sort((a, b) => b.missing - a.missing);
+  for (const f of fleets){
+    const id = "c" + Math.random().toString(36).slice(2, 9);
+    const fills = disp.filter(x => key(x.fleet) === key(f.fleet) && x.date >= days[0] && x.date <= days.at(-1));
+    const per = d => sum(f.rs.filter(r => r.date === d), "missing");
+    const gave = d => sum(fills.filter(r => r.date === d), "litres");
+    FD_OPTS[id] = fdDays(days.map(short), [
+      {name: "Filled by FPAS", colour: "#2f9e6b", dashed: true, values: days.map(gave)},
+      {name: "Missing", colour: "#d92d20", values: days.map(per), labels: true}]);
+    h += `<div class="fd-card" data-fd="${id}" tabindex="0" role="button" aria-expanded="false">
+      <div class="fd-top"><div><b>${esc(f.fleet)}</b><span>${esc(f.type)}</span></div>
+      <div class="fd-l">${fmtN(f.missing, 0)} L<small>missing</small></div></div>
+      <ul><li><i>Filled</i>${fmtN(fills.length ? sum(fills, "litres") : f.disp, 0)} L by FPAS${fills.length ? ` (${fills.length} fill${fills.length > 1 ? "s" : ""})` : ""}</li>
+      <li><i>Drops</i>${f.rs.length} time${f.rs.length > 1 ? "s" : ""} · ${dayList(f.rs.map(r => r.date))}</li></ul>
+      <div class="fd-chart wf" id="${id}" hidden></div></div>`;
+  }
+  const pumps = [...groupBy(pump, r => r.bowser)].map(([b, rs]) => ({b, rs, gap: sum(rs, "diff")})).sort((a, b) => b.gap - a.gap);
+  for (const p of pumps){
+    const id = "c" + Math.random().toString(36).slice(2, 9);
+    FD_OPTS[id] = fdDays(days.map(short), [
+      {name: "Not recorded", colour: "#f59e0b", values: days.map(d => sum(p.rs.filter(r => r.date === d), "diff")), labels: true}]);
+    h += `<div class="fd-card pump" data-fd="${id}" tabindex="0" role="button" aria-expanded="false">
+      <div class="fd-top"><div><b>${esc(p.b)}</b><span>pump / bowser</span></div>
+      <div class="fd-l">${fmtN(p.gap, 0)} L<small>not recorded</small></div></div>
+      <ul><li><i>Times</i>${p.rs.length} time${p.rs.length > 1 ? "s" : ""} · ${dayList(p.rs.map(r => r.date))}</li>
+      <li><i>Meter</i>${fmtN(p.gap, 0)} L more than recorded</li></ul>
+      <div class="fd-chart wf" id="${id}" hidden></div></div>`;
+  }
+  return h;
+}
+// litres day by day (weekly / monthly cards)
+function fdDays(labels, lines){
+  const n = labels.length;
+  return {animation: false, textStyle: {fontFamily: FONT}, grid: {left: 8, right: 22, top: 30, bottom: 22, containLabel: true},
+    legend: {top: 0, left: 0, itemWidth: 14, itemHeight: 8, textStyle: {color: "#475467", fontSize: 11}},
+    tooltip: {trigger: "axis", valueFormatter: v => fmtN(v, 0) + " L"},
+    xAxis: {type: "category", data: labels, boundaryGap: false, axisTick: {show: false}, axisLine: {lineStyle: {color: "#e4e7ec"}},
+      axisLabel: {color: "#475467", fontSize: 10, interval: n > 10 ? Math.ceil(n / 8) - 1 : 0}},
+    yAxis: {type: "value", splitNumber: 3, axisLabel: {color: "#667085", fontSize: 10}, splitLine: {lineStyle: {color: "#f0f2f5"}}},
+    series: lines.map(l => ({type: "line", name: l.name, data: l.values.map(v => Math.round(v)), symbolSize: 6, z: l.labels ? 3 : 2,
+      lineStyle: {width: l.labels ? 3 : 2, type: l.dashed ? "dashed" : "solid", color: l.colour}, itemStyle: {color: l.colour},
+      areaStyle: l.labels ? {color: l.colour, opacity: .06} : undefined,
+      label: l.labels ? {show: true, position: "top", fontSize: 10.5, fontWeight: 800, color: l.colour, formatter: p => p.value ? fmtN(p.value, 0) : ""} : undefined}))};
+}
 // a fuel-drop card shows its graph only when it is clicked; a click anywhere else
 // (another card, the page) closes it again - one graph open at a time
 const FD_OPTS = {};
@@ -895,9 +948,12 @@ function fpasSection(n){
   let h = `<section class="card" id="fpas"><div class="rem-head"><h2>${n}. Fuel drop${info}</h2></div>`;
   if (!flagged.length && !pump.length)
     return h + `<div class="fd-none">No fuel drop found ${day ? "on this day" : "in these days"}. All fuel given by FPAS reached the tanks.</div></section>`;
+  const nF = day ? flagged.length : new Set(flagged.map(r => key(r.fleet))).size;      // weekly/monthly: each fleet once
+  const nP = day ? pump.length : new Set(pump.map(r => r.bowser)).size;
   h += `<p class="fd-sum"><b>${fmtN(lost, 0)} L</b> of fuel is missing ${day ? "on this day" : "in these days"}: `
-    + [flagged.length ? `${flagged.length} fleet${flagged.length > 1 ? "s" : ""}` : "", pump.length ? `${pump.length} at the pump` : ""].filter(Boolean).join(" and ") + ".</p>";
+    + [nF ? `${nF} fleet${nF > 1 ? "s" : ""}` : "", nP ? (day ? `${nP} at the pump` : `${nP} pump${nP > 1 ? "s" : ""}`) : ""].filter(Boolean).join(" and ") + ".</p>";
   h += `<div class="fd-grid">`;
+  if (!day) return h + fdTotals(flagged, pump, disp) + `</div></section>`;
   const graphs = [];
   for (const r of flagged){
     const fills = fillsOf(r);
@@ -966,7 +1022,8 @@ const DARK = {   // dark charts when Streamlit says dark, else when the computer
   get matches(){ const t = document.documentElement.getAttribute("data-theme"); return t ? t === "dark" : DARK_MQ.matches; },
   addEventListener: (e, f) => DARK_MQ.addEventListener(e, f)};
 const DARK_MAP = {"#475467": "#aab4c0", "#344054": "#c9d1d9", "#667085": "#9aa5b1", "#101828": "#e6edf3", "#1d2939": "#e6edf3",
-  "#222": "#d0d7de", "#13233a": "#cbd5e1", "#f0f2f5": "#232b35", "#e4e7ec": "#2b3440", "#cfcfcf": "#3a4450", "#eef1f6": "#232b35"};
+  "#222": "#d0d7de", "#13233a": "#cbd5e1", "#f0f2f5": "#232b35", "#e4e7ec": "#2b3440", "#cfcfcf": "#3a4450", "#eef1f6": "#232b35",
+  "rgba(255,255,255,0.92)": "rgba(22,27,34,0.94)"};
 function darkOpt(o, key){
   // the same chart in dark colours: greys that were dark text become light, white borders become the card colour
   if (Array.isArray(o)) return o.map(x => darkOpt(x, key));
@@ -1661,7 +1718,10 @@ if (!OFFLINE) setInterval(() => { if (!$("app").hidden) load(false); }, 5 * 60 *
   }
   function fit(){ try{ const f = window.frameElement; if (!f) return;
     const h = Math.ceil(contentHeight()) + 12;
-    if (Math.abs(f.offsetHeight - h) > 2){ f.style.height = h + "px"; f.setAttribute("height", h); } }catch(e){} }
+    if (Math.abs(f.offsetHeight - h) > 2){ f.style.height = h + "px"; f.setAttribute("height", h); }
+    const box = f.parentElement;     // Streamlit's box keeps the first-guess height: make it follow the report
+    if (box && box.getAttribute("data-testid") === "stElementContainer" && Math.abs(box.offsetHeight - h) > 2){ box.style.height = h + "px"; box.style.flex = "0 0 auto"; }
+  }catch(e){} }
   window.__fit = () => setTimeout(fit, 30);
   new ResizeObserver(fit).observe(document.documentElement);
   window.addEventListener("load", fit); setInterval(fit, 1500);

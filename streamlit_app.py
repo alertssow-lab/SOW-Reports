@@ -36,6 +36,7 @@ st.markdown("""<style>
 .block-container {padding:0.35rem 0.9rem 0 0.9rem !important; max-width:100% !important}
 /* the style-only blocks take no room (their spacing made an empty band above the header) */
 [data-testid="stElementContainer"]:has(style) {display:none}
+[data-testid="stElementContainer"]:has(> iframe) {height:auto !important; flex:0 0 auto !important}   /* the report sets its own height: no blank space under it */
 .stMainBlockContainer > div > [data-testid="stVerticalBlock"] {gap:0.45rem}
 [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display:none}
 iframe[title="st.iframe"], [data-testid="stIFrame"] {width:100% !important; border:0}
