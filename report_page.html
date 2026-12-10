@@ -613,7 +613,10 @@ function setupSites(){
 }
 const siteKey = () => DATA.site || ((DATA.sites || [])[0] || {}).key;
 const siteName = () => ((DATA.sites || []).find(s => s.key === siteKey()) || {}).name || siteKey() || "";
-const siteDates = () => [...new Set(DATA.fuel.filter(r => r.site === siteKey()).map(r => r.date))].sort();
+// the Overspeed page also has the days after the fuel reports (overspeed is ready one day
+// later, the fuel reports four days later - user 10-12-2026)
+const siteDates = () => [...new Set(DATA.fuel.filter(r => r.site === siteKey()).map(r => r.date).concat(
+  state.page === "overspeed" ? (DATA.overspeed || []).filter(r => r.site === siteKey()).map(r => r.date) : []))].sort();
 
 // Daily / Weekly / Monthly fill in Start and End; any Start-End can be picked by hand
 function preset(kind){
@@ -979,6 +982,7 @@ try{ DARK.addEventListener("change", () => { if (!$("app").hidden) render(); });
     if (state.page !== b.dataset.page){
       state.page = b.dataset.page;
       try{ if (!OFFLINE) localStorage.setItem("sow_page", state.page); }catch(err){}
+      $("end").value = ""; setupDates(true);     // each page opens on its own newest day
       render();
     }
   });
@@ -1032,17 +1036,20 @@ function buildOverspeed(){
   const rem = [...groupBy(fleets, f => f.type)].filter(([, fs]) => fs.length > 1).map(([t, fs]) => {
     const f = fs.reduce((a, b) => b.max > a.max ? b : a);
     return `<li><b style="display:inline">${esc(f.fleet)}</b> has the highest speed among all ${esc(t)}s: ${fmtN(f.max, 0)} km/h, with ${fmtN(f.min, 0)} minutes over the limit.</li>`; });
-  h += `<div class="sec"><h2>2. Summary</h2><p>One row per fleet.</p></div><section class="card"><table class="ov-table"><thead><tr>
+  // remarks right after the charts, above the summary (user 10-12-2026)
+  if (rem.length) h += `<section class="card ov-remarks-card"><div class="ov-remarks" style="margin:0"><b>Remarks</b><ol>${rem.join("")}</ol></div></section>`;
+  h += `<div class="sec"><h2>2. Summary</h2><p>${fmtN(fleets.length)} fleet${fleets.length > 1 ? "s" : ""}, one row each.</p></div>
+    <section class="card"><details class="ov-details"><summary>Show the summary</summary><div class="ov-scroll"><table class="ov-table"><thead><tr>
     <th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th class="n">Speed limit</th><th class="n">Max speed</th>
     <th class="n">Time over limit</th><th class="n">Distance over limit</th></tr></thead><tbody>` +
     fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n">${fmtN(f.n)}</td><td class="n">${fmtN(f.limit, 0)} km/h</td>
       <td class="n hot">${fmtN(f.max, 0)} km/h</td><td class="n">${fmtN(f.min, 0)} min</td><td class="n">${fmtN(f.km, 1)} km</td></tr>`).join("") +
-    `</tbody></table>${rem.length ? `<div class="ov-remarks"><b>Remarks</b><ol>${rem.join("")}</ol></div>` : ""}</section>`;
+    `</tbody></table></div></details></section>`;
   // 3. every event
   const ev = R.slice().sort((a, b) => a.start < b.start ? -1 : 1);
   const hm = t => t ? (day ? "" : fmtD(t.slice(0, 10)) + " ") + t.slice(11, 16) : "";
   h += `<div class="sec"><h2>3. Every overspeed</h2><p>${fmtN(ev.length)} event${ev.length > 1 ? "s" : ""} with the time.</p></div>
-    <section class="card"><details class="ov-details"${ev.length <= 30 ? " open" : ""}><summary>Show all events</summary><div class="ov-scroll"><table class="ov-table"><thead><tr>
+    <section class="card"><details class="ov-details"><summary>Show all events</summary><div class="ov-scroll"><table class="ov-table"><thead><tr>
     <th>Fleet Code</th><th>Fleet Type</th><th>Start</th><th>Stop</th><th class="n">Duration</th><th class="n">Distance</th><th class="n">Limit</th><th class="n">Max speed</th></tr></thead><tbody>` +
     ev.map(r => `<tr><td><b>${esc(r.fleet)}</b></td><td>${esc(r.type)}</td><td>${hm(r.start)}</td><td>${hm(r.stop)}</td>
       <td class="n">${fmtN(r.minutes, 0)} min</td><td class="n">${fmtN(r.km, 2)} km</td><td class="n">${fmtN(r.limit, 0)}</td><td class="n hot">${fmtN(r.max, 0)} km/h</td></tr>`).join("") +
