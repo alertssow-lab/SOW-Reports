@@ -277,6 +277,21 @@ html,body{overflow:hidden}
 .nv .kpi-link{font-size:12.5px;font-weight:700;color:#3b5bdb;cursor:pointer;background:none;border:0;padding:0}
 .nv .kpi-link:hover{text-decoration:underline}
 .nv .kpi.alert .kpi-v{color:#d92d20}
+.nv .kgroups{display:grid;gap:14px;margin-bottom:24px;grid-template-columns:var(--cols)}
+.nv .kgrp{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-width:0;display:flex;flex-direction:column;
+  box-shadow:0 1px 2px rgba(16,24,40,.04),0 4px 14px rgba(16,24,40,.04)}
+.nv .kgrp-h{display:flex;align-items:center;gap:9px;padding:12px 18px;border-bottom:1px solid var(--line);
+  font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-2)}
+.nv .kgrp-h i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.nv .kgrp-b{flex:1;display:grid;gap:1px;background:var(--line);grid-template-columns:repeat(var(--k),minmax(0,1fr))}
+.nv .kgrp-b .kpi-stat{background:var(--card);padding:16px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.nv .kgrp-b .kpi-stat.alert .kpi-v{color:#d92d20}
+@media (max-width:1280px){ .nv .kgroups{grid-template-columns:1fr} }
+@media (max-width:760px){
+  .nv .kgrp-b{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nv .kgrp-b.odd .kpi-stat:last-child{grid-column:1/-1}
+}
+@media (max-width:480px){ .nv .kgrp-b{grid-template-columns:1fr} }
 @media (max-width:1280px){
   .nv .kpis{grid-template-columns:repeat(var(--n),minmax(0,1fr))}
   .nv .kpi-group{grid-column:1/-1}
@@ -1054,12 +1069,13 @@ function buildOverspeed(){
     limit: Math.max(...rs.map(r => r.limit || 0)), max: Math.max(...rs.map(r => r.max || 0)),
     min: sum(rs, "minutes"), km: sum(rs, "km")})).sort((a, b) => b.n - a.n || b.max - a.max);
   const top = R.reduce((a, b) => (b.max || 0) > (a.max || 0) ? b : a);
-  h += kpiRow([
+  h += kgroups([["Overspeed", NV.red, [
+    kpiStat(NV.red, ICON.gauge, "Overspeed events", fmtN(R.length), "", when),
+    kpiStat(NV.violet, ICON.truck, "Fleets overspeeding", fmtN(fleets.length), "", state.ot ? esc(state.ot) : "all fleet types"),
+    kpiStat(NV.amber, ICON.alert, "Highest speed", fmtN(top.max, 0), "km/h", `${esc(top.fleet)} · limit ${fmtN(top.limit, 0)}`, "alert")]],
+    ["Over the limit", NV.blue, [
     kpiStat(NV.blue, ICON.clock, "Time over the limit", fmtN(sum(R, "minutes"), 0), "min", "all events together"),
-    kpiStat(NV.teal, ICON.road, "Distance over the limit", fmtN(sum(R, "km"), 1), "km", "driven while overspeeding")], [
-    kpi(NV.red, ICON.gauge, "Overspeed events", fmtN(R.length), "", when),
-    kpi(NV.violet, ICON.truck, "Fleets overspeeding", fmtN(fleets.length), "", state.ot ? esc(state.ot) : "all fleet types"),
-    kpi(NV.amber, ICON.alert, "Highest speed", fmtN(top.max, 0), "km/h", `${esc(top.fleet)} · limit ${fmtN(top.limit, 0)}`, "alert")], true);
+    kpiStat(NV.teal, ICON.road, "Distance over the limit", fmtN(sum(R, "km"), 1), "km", "driven while overspeeding")]]]);
   // 1. events and top speed of each fleet
   const opt = nCombo(fleets.map(f => f.fleet), fleets.map(f => f.n), "Events", NV.red, fleets.map(f => f.max), "Max speed km/h");
   let side = "";
@@ -1169,9 +1185,21 @@ function kpi(c, icon, label, value, unit, foot, cls = "", badge = ""){
     <div class="kpi-v">${value}${unit && value !== "–" ? `<small>${unit}</small>` : ""}</div><div class="kpi-f">${foot || ""}</div></div>`;
 }
 const kpiBar = (pct, c) => `<div class="kpi-bar" style="--c:${c}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
-function kpiStat(c, icon, label, value, unit, foot){
-  return `<div class="kpi-stat" style="--c:${c}"><div class="kpi-top"><span class="kpi-l">${label}</span><span class="kpi-ic" aria-hidden="true">${icon}</span></div>
+function kpiStat(c, icon, label, value, unit, foot, cls = "", badge = ""){
+  return `<div class="kpi-stat ${cls}" style="--c:${c}"><div class="kpi-top"><span class="kpi-l">${label}</span>${badge ||
+    `<span class="kpi-ic" aria-hidden="true">${icon}</span>`}</div>
     <div class="kpi-v">${value}${unit && value !== "–" ? `<small>${unit}</small>` : ""}</div><div class="kpi-f">${foot || ""}</div></div>`;
+}
+// grouped KPI cards (user 10-12-2026): "• FUEL" and "• OPERATIONS", each a card with a heading
+// and its numbers side by side; the two groups share the row by their number of figures
+function kgroup(title, c, stats){
+  return `<section class="kgrp" style="--c:${c}"><div class="kgrp-h"><i></i>${title}</div>
+    <div class="kgrp-b${stats.length % 2 ? " odd" : ""}" style="--k:${stats.length}">${stats.join("")}</div></section>`;
+}
+function kgroups(groups){                       // groups = [[title, colour, stats], ...]
+  const g = groups.filter(x => x[2].length);
+  return `<div class="kgroups" style="--cols:${g.map(x => x[2].length + "fr").join(" ")}">` +
+    g.map(x => kgroup(...x)).join("") + `</div>`;
 }
 // the row of KPI cards: `group` = grouped stats (one card, spans their count), `cards` = single cards
 function kpiRow(group, cards, groupLast = false){
@@ -1288,27 +1316,27 @@ function buildNew(){
   const days = isDaily() ? "in this day" : `in ${period().length} days`;
   const uWord = u == null ? "" : u >= 70 ? "Good" : u >= 40 ? "Medium" : "Low";
   const nAll = fleetsOf(t);
-  const group = [
+  const fuel = [
     kpiStat(NV.blue, ICON.fuel, "Fuel used", fmtN(sum(R.fuelAll, "cons")), "L", days),
     kpiStat(NV.amber, ICON.burn, "Average burn", fmtN(eh ? ec / eh : null, 1), "L/hr", "litres per engine hour"),
     ...(hmv ? [kpiStat(NV.amber, ICON.road, "Mileage", fmtN(kmpl, 2), "km/L", "km per litre")] : [])];
-  const cards = [
-    kpi(u == null ? NV.slate : utilColour(u), ICON.gauge, "Utilization", fmtN(u, 0), "%", u == null ? "" : kpiBar(u, utilColour(u)), "",
-      uWord ? `<span class="kpi-badge" style="--c:${utilColour(u)}">${uWord}</span>` : ""),
-    kpi(NV.green, ICON.truck, "Fleets working", fmtN(active), `of ${fmtN(nAll)}`, kpiBar(nAll ? 100 * active / nAll : 0, NV.green)),
-    kpi(NV.red, ICON.alert, "Fleets with issues", fmtN(issueFleets.size), "",
-      issueFleets.size ? `<button type="button" class="kpi-link" data-goto="remarks">See remarks →</button>` : `<span class="kpi-badge" style="--c:${NV.green}">All good</span>`)];
   if (Array.isArray(DATA.drop)){                 // fuel drop at a glance (all fleets of the site)
     const dr = dropRows(), nd = dr.length, nf = new Set(dr.map(r => r.fleet)).size;
     const when = isDaily() ? "on this day" : "in these days";
-    cards.push(kpi(NV.teal, ICON.fill, "Fuel drop", nd ? fmtN(sum(dr, "drop"), 0) : "0", "L",
+    fuel.push(kpiStat(NV.teal, ICON.fill, "Fuel drop", nd ? fmtN(sum(dr, "drop"), 0) : "0", "L",
       nd ? `<span class="kpi-badge" style="--c:#d92d20">${nd} drop${nd > 1 ? "s" : ""}</span>${nf !== nd ? `${nf} fleets` : ""}
             <button type="button" class="kpi-link" data-goto="fueldrop">See →</button>`
          : `<span class="kpi-badge" style="--c:${NV.green}">Clear</span>none ${when}`, nd ? "alert" : ""));
   }
-  if (tips && R.tipsAll.length) cards.push(kpi(NV.violet, ICON.trips, "Total trips", fmtN(sum(R.tipsAll, "trips")), "",
+  const ops = [
+    kpiStat(u == null ? NV.slate : utilColour(u), ICON.gauge, "Utilization", fmtN(u, 0), "%", u == null ? "" : kpiBar(u, utilColour(u)), "",
+      uWord ? `<span class="kpi-badge" style="--c:${utilColour(u)}">${uWord}</span>` : ""),
+    kpiStat(NV.green, ICON.truck, "Fleets working", fmtN(active), `of ${fmtN(nAll)}`, kpiBar(nAll ? 100 * active / nAll : 0, NV.green)),
+    kpiStat(NV.red, ICON.alert, "Fleets with issues", fmtN(issueFleets.size), "",
+      issueFleets.size ? `<button type="button" class="kpi-link" data-goto="remarks">See remarks →</button>` : `<span class="kpi-badge" style="--c:${NV.green}">All good</span>`)];
+  if (tips && R.tipsAll.length) ops.push(kpiStat(NV.violet, ICON.trips, "Total trips", fmtN(sum(R.tipsAll, "trips")), "",
     `${fmtN(sum(R.tipsAll, "bcm"))} BCM moved`));
-  h += kpiRow(group, cards);
+  h += kgroups([["Fuel", NV.blue, fuel], ["Operations", NV.green, ops]]);
 
   let n = 0;
   // 1. Consumption
