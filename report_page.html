@@ -65,7 +65,9 @@ button,select,input{font:inherit;color:inherit}
 .ov-remarks b{display:block;margin-bottom:4px}
 .ov-remarks ol{margin:0;padding-left:20px}
 .ov-details summary{cursor:pointer;font-weight:800;font-size:15px;margin:4px 0 10px}
-.ov-scroll{max-height:520px;overflow:auto;border-radius:12px}
+.ov-scroll{overflow:auto;border-radius:12px}
+.ov-all{margin-top:12px;background:none;border:1px solid var(--line);border-radius:9px;padding:8px 14px;font-weight:700;font-size:13px;color:#3b5bdb;cursor:pointer}
+.ov-all:hover{background:var(--soft)}
 .btn.excel{background:#21a366;color:#fff}
 .topbar label select,.topbar label input{min-width:130px}
 .topbar .right{margin-left:0;display:flex;align-items:center;gap:12px;font-size:13px;color:#dbe4f0}
@@ -1097,25 +1099,43 @@ function buildOverspeed(){
     return `<li><b style="display:inline">${esc(f.fleet)}</b> has the highest speed among all ${esc(t)}s: ${fmtN(f.max, 0)} km/h, with ${fmtN(f.min, 0)} minutes over the limit.</li>`; });
   // remarks right after the charts, above the summary (user 10-12-2026)
   if (rem.length) h += `<section class="card ov-remarks-card"><div class="ov-remarks" style="margin:0"><b>Remarks</b><ol>${rem.join("")}</ol></div></section>`;
-  h += `<div class="sec"><h2>2. Summary</h2><p>${fmtN(fleets.length)} fleet${fleets.length > 1 ? "s" : ""}, one row each.</p></div>
-    <section class="card"><details class="ov-details"><summary>Show the summary</summary><div class="ov-scroll"><table class="ov-table"><thead><tr>
-    <th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th class="n">Speed limit</th><th class="n">Max speed</th>
-    <th class="n">Time over limit</th><th class="n">Distance over limit</th></tr></thead><tbody>` +
-    fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n">${fmtN(f.n)}</td><td class="n">${fmtN(f.limit, 0)} km/h</td>
-      <td class="n hot">${fmtN(f.max, 0)} km/h</td><td class="n">${fmtN(f.min, 0)} min</td><td class="n">${fmtN(f.km, 1)} km</td></tr>`).join("") +
-    `</tbody></table></div></details></section>`;
-  // 3. every event
-  const ev = R.slice().sort((a, b) => a.start < b.start ? -1 : 1);
-  const hm = t => t ? (day ? "" : fmtD(t.slice(0, 10)) + " ") + t.slice(11, 16) : "";
-  h += `<div class="sec"><h2>3. Every overspeed</h2><p>${fmtN(ev.length)} event${ev.length > 1 ? "s" : ""} with the time.</p></div>
-    <section class="card"><details class="ov-details"><summary>Show all events</summary><div class="ov-scroll"><table class="ov-table"><thead><tr>
-    <th>Fleet Code</th><th>Fleet Type</th><th>Start</th><th>Stop</th><th class="n">Duration</th><th class="n">Distance</th><th class="n">Limit</th><th class="n">Max speed</th></tr></thead><tbody>` +
-    ev.map(r => `<tr><td><b>${esc(r.fleet)}</b></td><td>${esc(r.type)}</td><td>${hm(r.start)}</td><td>${hm(r.stop)}</td>
-      <td class="n">${fmtN(r.minutes, 0)} min</td><td class="n">${fmtN(r.km, 2)} km</td><td class="n">${fmtN(r.limit, 0)}</td><td class="n hot">${fmtN(r.max, 0)} km/h</td></tr>`).join("") +
-    `</tbody></table></div></details></section></div>`;
+  // tables show 5 rows; "Show all" opens the rest (user 11-12-2026)
+  const preview = (id, headHtml, rowsHtml, noun) => {
+    const more = rowsHtml.length - OV_PREVIEW;
+    return `<section class="card"><div class="ov-scroll"><table class="ov-table" id="${id}"><thead><tr>${headHtml}</tr></thead><tbody>` +
+      rowsHtml.map((r, i) => i < OV_PREVIEW ? r : r.replace("<tr", '<tr class="ov-more" hidden')).join("") + `</tbody></table></div>` +
+      (more > 0 ? `<button type="button" class="ov-all" data-ovall="${id}" aria-expanded="false" data-n="${rowsHtml.length}" data-noun="${noun}">Show all ${fmtN(rowsHtml.length)} ${noun} ▾</button>` : "") +
+      `</section>`;
+  };
+  h += `<div class="sec"><h2>2. Summary</h2><p>${fmtN(fleets.length)} fleet${fleets.length > 1 ? "s" : ""}, one row each.</p></div>` +
+    preview("ovSum", `<th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th class="n">Speed limit</th><th class="n">Max speed</th>
+      <th class="n">Time over limit</th><th class="n">Distance over limit</th>`,
+      fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n">${fmtN(f.n)}</td><td class="n">${fmtN(f.limit, 0)} km/h</td>
+        <td class="n hot">${fmtN(f.max, 0)} km/h</td><td class="n">${fmtN(f.min, 0)} min</td><td class="n">${fmtN(f.km, 1)} km</td></tr>`), "fleets");
+  // 3. overspeed hour by hour: one row per fleet per clock hour (not every 1-minute event)
+  const hours = [...groupBy(R, r => r.fleet + "|" + r.start.slice(0, 13))].map(([, rs]) => {
+    const s0 = rs.reduce((a, b) => a.start < b.start ? a : b), s1 = rs.reduce((a, b) => (a.stop || a.start) > (b.stop || b.start) ? a : b);
+    return {fleet: rs[0].fleet, type: rs[0].type, hour: rs[0].start.slice(0, 13), n: rs.length, first: s0.start, last: s1.stop || s1.start,
+            min: sum(rs, "minutes"), km: sum(rs, "km"), limit: Math.max(...rs.map(r => r.limit || 0)), max: Math.max(...rs.map(r => r.max || 0))};
+  }).sort((a, b) => a.hour < b.hour ? -1 : a.hour > b.hour ? 1 : b.n - a.n);
+  const hh = x => x.slice(11, 13) + ":00", nextH = x => String((+x.slice(11, 13) + 1) % 24).padStart(2, "0") + ":00";
+  h += `<div class="sec"><h2>3. Overspeed hour by hour</h2><p>${fmtN(R.length)} event${R.length > 1 ? "s" : ""} in ${fmtN(hours.length)} fleet-hour${hours.length > 1 ? "s" : ""}: one row per fleet per hour.</p></div>` +
+    preview("ovHour", `<th>Hour</th><th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th>First – last</th>
+      <th class="n">Time over limit</th><th class="n">Distance</th><th class="n">Limit</th><th class="n">Max speed</th>`,
+      hours.map(x => `<tr><td>${day ? "" : fmtD(x.hour.slice(0, 10)) + " "}<b>${hh(x.hour)}–${nextH(x.hour)}</b></td><td><b>${esc(x.fleet)}</b></td><td>${esc(x.type)}</td>
+        <td class="n">${fmtN(x.n)}</td><td>${x.first.slice(11, 16)} – ${x.last.slice(11, 16)}</td><td class="n">${fmtN(x.min, 0)} min</td>
+        <td class="n">${fmtN(x.km, 1)} km</td><td class="n">${fmtN(x.limit, 0)}</td><td class="n hot">${fmtN(x.max, 0)} km/h</td></tr>`), "rows") + `</div>`;
   return h;
 }
-document.addEventListener("toggle", () => { if (window.__fit) window.__fit(); }, true);   // "Show all events"
+const OV_PREVIEW = 5;
+document.addEventListener("click", e => {          // "Show all ..." / "Show less" under an overspeed table
+  const b = e.target.closest("[data-ovall]"); if (!b) return;
+  const open = b.getAttribute("aria-expanded") !== "true";
+  document.querySelectorAll(`#${b.dataset.ovall} .ov-more`).forEach(tr => tr.hidden = !open);
+  b.setAttribute("aria-expanded", String(open));
+  b.textContent = open ? "Show less ▴" : `Show all ${fmtN(+b.dataset.n)} ${b.dataset.noun} ▾`;
+  if (window.__fit) window.__fit();
+});
 document.addEventListener("click", e => {
   const c = e.target.closest("[data-ot]"); if (!c) return;
   state.ot = c.dataset.ot; render();
