@@ -712,7 +712,10 @@ function rows(){
   const sh = $("shift").value;
   const inP = r => r.site === site && days.has(r.date) && areaOk(r);
   const inS = r => inP(r) && (!sh || r.shift === sh);
-  const fuelAll = DATA.fuel.filter(inS), utilAll = DATA.util.filter(inP), tipsAll = DATA.tips.filter(inS);
+  // a negative Consumption (Start + Filled - End below 0, a sensor problem the report kept)
+  // counts as 0 L, so "Fuel used" can never be below 0 (user 11-12-2026: -44 L)
+  const fuelAll = DATA.fuel.filter(inS).map(r => (r.cons || 0) < 0 ? {...r, cons: 0, negCons: r.cons} : r),
+        utilAll = DATA.util.filter(inP), tipsAll = DATA.tips.filter(inS);
   const fuelH = fuelAll.filter(r => (r.hours || 0) >= 0.2);
   return {fuelAll, utilAll, tipsAll, fuelH,
     remarked: fuelH.filter(r => r.remark),
@@ -811,7 +814,7 @@ function kpis(R){
   const eff = fuelH.filter(r => r.type !== BOWSER && !r.remark && (r.cons ?? -1) >= 0);
   const ec = sum(eff, "cons"), eh = sum(eff, "hours");
   const issues = new Set([...remarked, ...tipsRem].map(r => r.fleet)).size;
-  let h = kpiCard(ICON.fuel, "blue", fmtN(sum(fuelAll, "cons")), "L", "Fuel consumed")
+  let h = kpiCard(ICON.fuel, "blue", fmtN(sum(fuelH, "cons")), "L", "Fuel consumed")
     + kpiCard(ICON.burn, "amber", fmtN(eh ? ec / eh : null, 2), "l/hr", "Average burn")
     + kpiCard(ICON.gauge, "green", fmtN(util.length ? 100 * mean(util, "util") : null, 1), "%", "Utilization")
     + kpiCard(ICON.truck, "violet", fmtN(new Set(fuelH.map(r => r.fleet)).size), "", "Active fleets")
@@ -1317,7 +1320,9 @@ function buildNew(){
   const uWord = u == null ? "" : u >= 70 ? "Good" : u >= 40 ? "Medium" : "Low";
   const nAll = fleetsOf(t);
   const fuel = [
-    kpiStat(NV.blue, ICON.fuel, "Fuel used", fmtN(sum(R.fuelAll, "cons")), "L", days),
+    // only the fleets that worked (Eng. Hours 0.2 or more), the same fleets as "Fleets working"
+    // (user 11-12-2026: a parked DEZZI H140T-01 with Start 0 / End 368 made it -44 L)
+    kpiStat(NV.blue, ICON.fuel, "Fuel used", fmtN(sum(R.fuelH, "cons")), "L", days),
     kpiStat(NV.amber, ICON.burn, "Average burn", fmtN(eh ? ec / eh : null, 1), "L/hr", "litres per engine hour"),
     ...(hmv ? [kpiStat(NV.amber, ICON.road, "Mileage", fmtN(kmpl, 2), "km/L", "km per litre")] : [])];
   if (Array.isArray(DATA.drop)){                 // fuel drop at a glance (all fleets of the site)
