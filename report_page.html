@@ -650,7 +650,7 @@ window.fetch = (orig => async (url, opts) => {
 })(window.fetch.bind(window));
 post = async () => ({ok: true, d: {}});
 
-let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list", view:"new", nt:"", page:"fleet", ot:""};
+let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list", view:"new", nt:"", page:"fleet", ot:"", ost:""};
 const CHARTS = [];
 
 // ---------------------------------------------------------------- data
@@ -700,7 +700,7 @@ function setupDates(reset){
     $("start").value = OFFLINE.start; $("end").value = OFFLINE.end; state.kind = OFFLINE.kind || "";
     document.querySelectorAll("#kind button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === state.kind));
     $("shift").value = OFFLINE.shift || ""; state.tf = {...(OFFLINE.tf || {})}; state.remView = OFFLINE.remView || "list"; state.nt = OFFLINE.nt || "";
-    state.page = OFFLINE.page || "fleet"; state.ot = OFFLINE.ot || "";
+    state.page = OFFLINE.page || "fleet"; state.ot = OFFLINE.ot || ""; state.ost = OFFLINE.ost || "";
     setupAreas(); $("area").value = OFFLINE.area || "";
     return;
   }
@@ -1076,12 +1076,27 @@ function stopRows(){
                 return {...r, shift: (h - 7.5 + 24) % 24 < 12 ? "D" : "N"}; })
     .filter(r => !sh || r.shift === sh);
 }
+// fleet-type buttons as on the fleet page: "All fleets N" is only a count; one type is always
+// chosen, at first the one with the most fleets (user 11-12-2026)
+function typeChips(rows, key, attr){
+  const n = t => new Set(rows.filter(r => !t || r.type === t).map(r => r.fleet)).size;
+  const types = [...new Set(rows.map(r => r.type))].filter(Boolean).sort();
+  if (!types.includes(state[key])) state[key] = types.slice().sort((a, b) => n(b) - n(a) || a.localeCompare(b))[0] || "";
+  return `<div class="chips" role="group" aria-label="Fleet type"><span class="chip-total" title="Every fleet in these days">All fleets <b>${fmtN(n(""))}</b></span>` +
+    types.map(x => `<button type="button" class="chip" ${attr}="${esc(x)}" aria-pressed="${x === state[key]}">${esc(x)}<small>${n(x)}</small></button>`).join("") + `</div>`;
+}
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-ost]"); if (!c) return;
+  state.ost = c.dataset.ost; render();
+  const el = $("overstop"); if (el) el.scrollIntoView({block: "start"});
+});
 function overstopSection(n){
   const all = stopRows(), day = isDaily(), when = day ? "on this day" : "in these days";
-  const R = state.ot ? all.filter(r => r.type === state.ot) : all;
+  const chips = all.length ? typeChips(all, "ost", "data-ost") : "";
+  const R = all.filter(r => r.type === state.ost);
   const what = new Set(DATA.overstop.filter(r => r.site === siteKey()).map(r => r.type)).has("DUMP TRUCK") ? "ADTs and dump trucks" : "ADTs";
-  let h = `<div class="sec" id="overstop"><h2>${n}. Overstoppage</h2><p>Stops of 30 minutes or longer (${what}), from the portal's Over Stoppage Report. Each day runs 07:30 AM to 07:30 AM.</p></div>`;
-  if (!R.length) return h + `<section class="card"><div class="fd-none">No stop of 30 minutes or longer ${state.ot ? "for " + esc(state.ot) + " " : ""}${when}.</div></section>`;
+  let h = `<div class="sec" id="overstop"><h2>${n}. Overstoppage</h2><p>Stops of 30 minutes or longer (${what}), from the portal's Over Stoppage Report. Each day runs 07:30 AM to 07:30 AM.</p></div>${chips}`;
+  if (!R.length) return h + `<section class="card"><div class="fd-none">No stop of 30 minutes or longer ${when}.</div></section>`;
   const fleets = [...groupBy(R, r => r.fleet)].map(([fleet, rs]) => {
     const geo = [...groupBy(rs.filter(r => r.geo), r => r.geo)].sort((a, b) => sum(b[1], "minutes") - sum(a[1], "minutes"))[0];
     return {fleet, rs, type: rs[0].type, n: rs.length, min: sum(rs, "minutes"), on: sum(rs, "on"), off: sum(rs, "off"),
@@ -1091,7 +1106,7 @@ function overstopSection(n){
   const on = sum(R, "on"), tot = sum(R, "minutes");
   h += kgroups([["Overstoppage", NV.slate, [
     kpiStat(NV.violet, ICON.alert, "Long stops", fmtN(R.length), "", `30 min or longer ${when}`),
-    kpiStat(NV.blue, ICON.truck, "Fleets stopped", fmtN(fleets.length), "", state.ot ? esc(state.ot) : what),
+    kpiStat(NV.blue, ICON.truck, "Fleets stopped", fmtN(fleets.length), "", esc(state.ost)),
     kpiStat(NV.slate, ICON.clock, "Time stopped", fmtN(tot / 60, 0), "h", "all long stops together"),
     kpiStat(NV.red, ICON.gauge, "Longest stop", fmtHM(top.minutes), "", `${esc(top.fleet)} · ${top.stop.slice(11, 16)}`, "alert")]],
     ["Engine while stopped", NV.amber, [
@@ -1132,11 +1147,9 @@ function buildOverspeedOnly(){
     return `<section class="card"><p class="empty">The overspeed report is not available here.</p></section>`;
   const all = ovRows(), day = isDaily(), when = day ? "on this day" : "in these days";
   const types = [...new Set(all.map(r => r.type))].filter(Boolean).sort();
-  if (state.ot && !types.includes(state.ot)) state.ot = "";
-  const R = state.ot ? all.filter(r => r.type === state.ot) : all;
-  let h = `<div class="nv"><div class="chips" role="group" aria-label="Fleet type">
-    <button type="button" class="chip" data-ot="" aria-pressed="${!state.ot}">All fleets<small>${new Set(all.map(r => r.fleet)).size}</small></button>` +
-    types.map(x => `<button type="button" class="chip" data-ot="${esc(x)}" aria-pressed="${x === state.ot}">${esc(x)}<small>${new Set(all.filter(r => r.type === x).map(r => r.fleet)).size}</small></button>`).join("") + `</div>`;
+  const chips = typeChips(all, "ot", "data-ot");
+  const R = all.filter(r => r.type === state.ot);
+  let h = `<div class="nv">${types.length ? chips : ""}`;
   if (DATA.overspeed_note) h += `<div class="notice">${esc(DATA.overspeed_note)}</div>`;
   if (!R.length) return h + `<section class="card"><div class="fd-none">No overspeed ${when}.</div></section></div>`;
   const fleets = [...groupBy(R, r => r.fleet)].map(([fleet, rs]) => ({fleet, rs, type: rs[0].type, n: rs.length,
@@ -1145,7 +1158,7 @@ function buildOverspeedOnly(){
   const top = R.reduce((a, b) => (b.max || 0) > (a.max || 0) ? b : a);
   h += kgroups([["Overspeed", NV.red, [
     kpiStat(NV.red, ICON.gauge, "Overspeed events", fmtN(R.length), "", when),
-    kpiStat(NV.violet, ICON.truck, "Fleets overspeeding", fmtN(fleets.length), "", state.ot ? esc(state.ot) : "all fleet types"),
+    kpiStat(NV.violet, ICON.truck, "Fleets overspeeding", fmtN(fleets.length), "", esc(state.ot)),
     kpiStat(NV.amber, ICON.alert, "Highest speed", fmtN(top.max, 0), "km/h", `${esc(top.fleet)} · limit ${fmtN(top.limit, 0)}`, "alert")]],
     ["Over the limit", NV.blue, [
     kpiStat(NV.blue, ICON.clock, "Time over the limit", fmtN(sum(R, "minutes"), 0), "min", "all events together"),
@@ -1793,7 +1806,7 @@ function downloadLiveReport(){
     waiting: [], waiting_why: {}, read_at: DATA.read_at || ""};
   const pressed = document.querySelector('#kind button[aria-pressed="true"]');
   const saved = {start: s, end: e, kind: pressed ? pressed.dataset.k : "", shift: $("shift").value,
-    area: curArea(), tf: {...state.tf}, remView: state.remView, view: state.view, nt: state.nt, page: state.page, ot: state.ot,
+    area: curArea(), tf: {...state.tf}, remView: state.remView, view: state.view, nt: state.nt, page: state.page, ot: state.ot, ost: state.ost,
     made: new Date().toLocaleString("en-GB", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}).replace(/\//g, "-")};
   const safe = o => JSON.stringify(o).replace(/</g, "\\u003c");
   const a = PAGE_SRC.indexOf("window.__DATA = "), b = PAGE_SRC.indexOf("\nconst OFFLINE = window.__OFFLINE;");
@@ -1834,14 +1847,14 @@ async function downloadOverspeedExcel(){
     await loadExcelJs();
     const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Overspeed");
     ws.addRow(["Date", "Shift", "Fleet Code", "Fleet Type", "Start Time", "Stop Time", "Duration (min)", "Distance (km)", "Speed Limit", "Max Speed"]);
-    ovRows().filter(r => !state.ot || r.type === state.ot).sort((a, c) => a.start < c.start ? -1 : 1)
+    ovRows().sort((a, c) => a.start < c.start ? -1 : 1)
       .forEach(r => ws.addRow([dmy(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.fleet, r.type, r.start, r.stop, r.minutes, r.km, r.limit, r.max]));
     ws.getRow(1).font = {bold: true};
     ws.columns.forEach(c => c.width = 16);
     if (hasStops()){
       const w2 = wb.addWorksheet("Overstoppage");
       w2.addRow(["Date", "Shift", "Fleet Code", "Fleet Type", "Stop Time", "Start Time", "Stopped (min)", "Engine on (min)", "Engine off (min)", "Geofence"]);
-      stopRows().filter(r => !state.ot || r.type === state.ot).sort((a, c) => a.stop < c.stop ? -1 : 1)
+      stopRows().sort((a, c) => a.stop < c.stop ? -1 : 1)
         .forEach(r => w2.addRow([dmy(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.fleet, r.type, r.stop, r.start, r.minutes, r.on, r.off, r.geo]));
       w2.getRow(1).font = {bold: true};
       w2.columns.forEach(c => c.width = 16);
