@@ -157,3 +157,19 @@ def shape_overspeed(rec):
                      "minutes": _num(r.get("Duration (min)")), "km": _num(r.get("Distance (km)")),
                      "limit": _num(r.get("Speed Limit")), "max": _num(r.get("Max Speed"))})
     return rows
+
+
+# ------------------------------------------------------------------ overstoppage (user 11-12-2026)
+def shape_overstoppage(rec):
+    """Tab 'Overstoppage' of "<site> Overstoppage" (KIMIN, HEMM): one stop of 30 min or more per row."""
+    rows = []
+    for r in rec:
+        d = _date(r.get("Date"))
+        fleet = _text(r.get("Fleet Code"))
+        if not d or not fleet:
+            continue
+        rows.append({"date": d, "fleet": fleet, "type": _text(r.get("Fleet Type")).upper(),
+                     "stop": _text(r.get("Stop Time")), "start": _text(r.get("Start Time")),
+                     "minutes": _num(r.get("Stopped (min)")), "on": _num(r.get("Ignition On (min)")),
+                     "off": _num(r.get("Ignition Off (min)")), "geo": _text(r.get("Geofence"))})
+    return rows

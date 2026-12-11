@@ -111,7 +111,7 @@ def all_sites():
 # ------------------------------------------------------------------ Google (alerts@ login from Streamlit Secrets)
 def sheet_ids():
     if DEMO_FILE:
-        return {k: k for k in json.loads(Path(DEMO_FILE).read_text()) if not k.endswith((" Fuel Drop", " Overspeed"))}
+        return {k: k for k in json.loads(Path(DEMO_FILE).read_text()) if not k.endswith((" Fuel Drop", " Overspeed", " Overstoppage"))}
     return dict(st.secrets.get("sheets", {}))
 
 
@@ -134,6 +134,11 @@ def drop_sheet_ids():
 
 def overspeed_sheet_ids():
     return own_sheet_ids("Overspeed", "overspeed_sheets")
+
+
+def overstoppage_sheet_ids():
+    """Only KIMIN and HEMM have one (user 11-12-2026)."""
+    return own_sheet_ids("Overstoppage", "overstoppage_sheets")
 
 
 def _norm(t):
@@ -205,6 +210,16 @@ def _overspeed_values(site):
     return _optional_values(fid, ["Overspeed"])[0]
 
 
+def _overstoppage_values(site):
+    """Tab "Overstoppage" of the site's own "<site> Overstoppage" sheet ([] when it has none)."""
+    fid = overstoppage_sheet_ids().get(site)
+    if not fid:
+        return []
+    if DEMO_FILE:
+        return json.loads(Path(DEMO_FILE).read_text())[fid].get("Overstoppage", [])
+    return _optional_values(fid, ["Overstoppage"])[0]
+
+
 def _optional_values(sheet_id, tabs):
     """Tabs only some sites have: [] when the tab does not exist."""
     s = google_session()
@@ -248,12 +263,13 @@ def site_data(site):
     fuel_v, util_v, tips_v = _values(sheet_ids()[site])
     drop = sr.shape_drop(sr._records(_drop_values(site)))
     over = sr.shape_overspeed(sr._records(_overspeed_values(site)))
+    stops = sr.shape_overstoppage(sr._records(_overstoppage_values(site)))
     fuel, util, tips = (sr.shape_fuel(sr._records(fuel_v)), sr.shape_util(sr._records(util_v)), sr.shape_tips(sr._records(tips_v)))
     dates = sorted({r["date"] for r in fuel})
     if dates:
         first = (dt.date.fromisoformat(dates[-1]) - dt.timedelta(days=MAX_DAYS - 1)).isoformat()
-        fuel, util, tips, drop, over = ([r for r in rows if r["date"] >= first] for rows in (fuel, util, tips, drop, over))
-    for r in fuel + util + tips + drop + over:
+        fuel, util, tips, drop, over, stops = ([r for r in rows if r["date"] >= first] for rows in (fuel, util, tips, drop, over, stops))
+    for r in fuel + util + tips + drop + over + stops:
         r["site"] = site
     fid = drop_sheet_ids().get(site)
     note = f"Fuel Drop sheet could not be read ({DROP_PROBLEM[fid]})" if fid and fid in DROP_PROBLEM else ""
@@ -261,6 +277,8 @@ def site_data(site):
     onote = f"Overspeed sheet could not be read ({DROP_PROBLEM[oid]})" if oid and oid in DROP_PROBLEM else ""
     return {"fuel": fuel, "util": util, "tips": tips, "drop": drop, "drop_note": note,
             "overspeed": over, "overspeed_note": onote,
+            # None = this site has no Over Stoppage report (only KIMIN and HEMM)
+            "overstop": stops if site in overstoppage_sheet_ids() else None,
             "read_at": dt.datetime.now().strftime("%d-%m-%Y %H:%M")}
 
 
@@ -279,7 +297,7 @@ def setup_problem():
         return "The [google] part of the Secrets is missing: " + ", ".join(missing) + "."
     if not sh:
         return "The [sheets] part of the Secrets is empty (no sheet ids)."
-    unknown = [k for k in list(sh) + list(sec.get("drop_sheets", {})) + list(sec.get("overspeed_sheets", {})) if k not in ACCESS.get("sites", {})]
+    unknown = [k for k in list(sh) + list(sec.get("drop_sheets", {})) + list(sec.get("overspeed_sheets", {})) + list(sec.get("overstoppage_sheets", {})) if k not in ACCESS.get("sites", {})]
     if unknown:
         return ("These [sheets] names are not in dashboard_access.json: " + ", ".join(unknown)
                 + ". Use the site folder names, e.g. \"Lupoto(SMC)\", \"Somika 50k\".")

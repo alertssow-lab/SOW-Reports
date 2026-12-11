@@ -679,7 +679,7 @@ const siteName = () => ((DATA.sites || []).find(s => s.key === siteKey()) || {})
 // the Overspeed page also has the days after the fuel reports (overspeed is ready one day
 // later, the fuel reports four days later - user 10-12-2026)
 const siteDates = () => [...new Set(DATA.fuel.filter(r => r.site === siteKey()).map(r => r.date).concat(
-  state.page === "overspeed" ? (DATA.overspeed || []).filter(r => r.site === siteKey()).map(r => r.date) : []))].sort();
+  state.page === "overspeed" ? (DATA.overspeed || []).concat(DATA.overstop || []).filter(r => r.site === siteKey()).map(r => r.date) : []))].sort();
 
 // Daily / Weekly / Monthly fill in Start and End; any Start-End can be picked by hand
 function preset(kind){
@@ -1063,7 +1063,71 @@ function ovRows(){
                 return {...r, shift: rel < 12 ? "D" : "N"}; })
     .filter(r => !sh || r.shift === sh);
 }
+// ================================================================ Overstoppage (user 11-12-2026)
+// Only KIMIN and HEMM have the portal's Over Stoppage Report (DATA.overstop is null elsewhere).
+// It shows on the Overspeed page, under the overspeed part. Stops of 30 min or longer.
+const hasStops = () => Array.isArray(DATA.overstop);
+const fmtHM = m => m == null || !isFinite(m) ? "–" : `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
+function stopRows(){
+  if (!hasStops()) return [];
+  const site = siteKey(), s0 = $("start").value, e0 = $("end").value, sh = $("shift").value;
+  return DATA.overstop.filter(r => r.site === site && r.date >= s0 && r.date <= e0)
+    .map(r => { const h = +r.stop.slice(11, 13) + +r.stop.slice(14, 16) / 60;    // the day starts 07:30
+                return {...r, shift: (h - 7.5 + 24) % 24 < 12 ? "D" : "N"}; })
+    .filter(r => !sh || r.shift === sh);
+}
+function overstopSection(n){
+  const all = stopRows(), day = isDaily(), when = day ? "on this day" : "in these days";
+  const R = state.ot ? all.filter(r => r.type === state.ot) : all;
+  const what = new Set(DATA.overstop.filter(r => r.site === siteKey()).map(r => r.type)).has("DUMP TRUCK") ? "ADTs and dump trucks" : "ADTs";
+  let h = `<div class="sec" id="overstop"><h2>${n}. Overstoppage</h2><p>Stops of 30 minutes or longer (${what}), from the portal's Over Stoppage Report. Each day runs 07:30 AM to 07:30 AM.</p></div>`;
+  if (!R.length) return h + `<section class="card"><div class="fd-none">No stop of 30 minutes or longer ${state.ot ? "for " + esc(state.ot) + " " : ""}${when}.</div></section>`;
+  const fleets = [...groupBy(R, r => r.fleet)].map(([fleet, rs]) => {
+    const geo = [...groupBy(rs.filter(r => r.geo), r => r.geo)].sort((a, b) => sum(b[1], "minutes") - sum(a[1], "minutes"))[0];
+    return {fleet, rs, type: rs[0].type, n: rs.length, min: sum(rs, "minutes"), on: sum(rs, "on"), off: sum(rs, "off"),
+            long: Math.max(...rs.map(r => r.minutes || 0)), geo: geo ? geo[0] : ""};
+  }).sort((a, b) => b.min - a.min);
+  const top = R.reduce((a, b) => (b.minutes || 0) > (a.minutes || 0) ? b : a);
+  const on = sum(R, "on"), tot = sum(R, "minutes");
+  h += kgroups([["Overstoppage", NV.slate, [
+    kpiStat(NV.violet, ICON.alert, "Long stops", fmtN(R.length), "", `30 min or longer ${when}`),
+    kpiStat(NV.blue, ICON.truck, "Fleets stopped", fmtN(fleets.length), "", state.ot ? esc(state.ot) : what),
+    kpiStat(NV.slate, ICON.clock, "Time stopped", fmtN(tot / 60, 0), "h", "all long stops together"),
+    kpiStat(NV.red, ICON.gauge, "Longest stop", fmtHM(top.minutes), "", `${esc(top.fleet)} · ${top.stop.slice(11, 16)}`, "alert")]],
+    ["Engine while stopped", NV.amber, [
+    kpiStat(NV.amber, ICON.burn, "Engine on", fmtN(on / 60, 0), "h", `${fmtN(tot ? 100 * on / tot : 0, 0)}% of the time stopped (idling)`),
+    kpiStat(NV.teal, ICON.fill, "Engine off", fmtN(sum(R, "off") / 60, 0), "h", "parked with the engine off")]]]);
+  // time stopped of each fleet: engine on (idling) + engine off, the line = number of long stops
+  const opt = nChart({names: fleets.map(f => f.fleet), unit: "",
+    bars: [{name: "Engine on (h)", colour: NV.amber, data: fleets.map(f => f.on / 60)},
+           {name: "Engine off (h)", colour: NV.slate, data: fleets.map(f => f.off / 60)}],
+    line: fleets.map(f => f.n), lineName: "Long stops"});
+  let side = "";
+  if (!day){
+    const days = []; for (let d = $("start").value; d <= $("end").value; d = isoAdd(d, 1)) days.push(d);
+    side = nCard("Long stops day by day", "How many stops of 30 minutes or longer each day.",
+      fdDays(days.map(d => d.slice(8) + "-" + d.slice(5, 7)), [{name: "Long stops", colour: "#7048e8", labels: true,
+        values: days.map(d => R.filter(r => r.date === d).length)}]));
+  }
+  const wide = !day && (new Date($("end").value) - new Date($("start").value)) / 864e5 > 10;
+  h += `<div class="grid">${nCard("Time stopped by each fleet", "Bars: hours stopped (orange = engine on, grey = engine off). Line: number of long stops.", opt).replace('class="ncard ', `class="ncard ${side && !wide ? "span2" : "span3"} `)}${wide ? "" : side}</div>`;
+  if (wide) h += `<div class="grid">${side.replace('class="ncard ', 'class="ncard span3 ')}</div>`;
+  const two = twoShifts(), dn = (rs, sh) => rs.filter(r => r.shift === sh).length;
+  h += `<section class="card">${sortTable("osSum", `<th>Fleet Code</th><th>Fleet Type</th><th class="n">Long stops</th>${two ? `<th class="n">Day shift</th><th class="n">Night shift</th>` : ""}
+      <th class="n">Time stopped</th><th class="n">Engine on</th><th class="n">Engine off</th><th class="n">Longest stop</th><th>Most time at</th>`,
+    fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n" data-v="${f.n}"><b>${fmtN(f.n)}</b></td>
+      ${two ? `<td class="n" data-v="${dn(f.rs, "D")}">${fmtN(dn(f.rs, "D"))}</td><td class="n" data-v="${dn(f.rs, "N")}">${fmtN(dn(f.rs, "N"))}</td>` : ""}
+      <td class="n" data-v="${f.min}">${fmtHM(f.min)}</td><td class="n hot" data-v="${f.on}">${fmtHM(f.on)}</td><td class="n" data-v="${f.off}">${fmtHM(f.off)}</td>
+      <td class="n" data-v="${f.long}">${fmtHM(f.long)}</td><td>${esc(f.geo || "–")}</td></tr>`), "fleets")}</section>`;
+  return h;
+}
 function buildOverspeed(){
+  const h = buildOverspeedOnly();
+  if (!hasStops()) return h;
+  const n = h.includes("<h2>2. Summary</h2>") ? 3 : 1, os = overstopSection(n);
+  return h.endsWith("</div>") && h.startsWith('<div class="nv">') ? h.slice(0, -6) + os + "</div>" : `<div class="nv">${h}${os}</div>`;
+}
+function buildOverspeedOnly(){
   if (!Array.isArray(DATA.overspeed))
     return `<section class="card"><p class="empty">The overspeed report is not available here.</p></section>`;
   const all = ovRows(), day = isDaily(), when = day ? "on this day" : "in these days";
@@ -1162,7 +1226,7 @@ function render(){
   $("notice").innerHTML = note;
   const days = period();
   const kindName = {daily: "Daily", weekly: "Weekly", monthly: "Monthly"}[state.kind] || "";
-  const title = [siteName(), kindName, state.page === "overspeed" ? "Overspeed Report" : "Fleet Report"].filter(Boolean).join(" ");
+  const title = [siteName(), kindName, state.page === "overspeed" ? (hasStops() ? "Overspeed & Overstoppage Report" : "Overspeed Report") : "Fleet Report"].filter(Boolean).join(" ");
   $("title").textContent = title;
   const shTxt = {D: " · Day shift", N: " · Night shift"}[$("shift").value] || "";
   $("sub").textContent = (!days.length ? "" : isDaily() ? `Daily report · ${fmtD(days[0])}` :
@@ -1724,6 +1788,7 @@ function downloadLiveReport(){
   const inP = r => r.site === site && r.date >= s && r.date <= e;
   const data = {fuel: DATA.fuel.filter(inP), util: DATA.util.filter(inP), tips: (DATA.tips || []).filter(inP),
     drop: (DATA.drop || []).filter(inP), overspeed: (DATA.overspeed || []).filter(inP),
+    overstop: hasStops() ? DATA.overstop.filter(inP) : null,
     site, sites: (DATA.sites || []).filter(x => x.key === site), staff: false, error: null, site_errors: {},
     waiting: [], waiting_why: {}, read_at: DATA.read_at || ""};
   const pressed = document.querySelector('#kind button[aria-pressed="true"]');
@@ -1773,8 +1838,16 @@ async function downloadOverspeedExcel(){
       .forEach(r => ws.addRow([dmy(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.fleet, r.type, r.start, r.stop, r.minutes, r.km, r.limit, r.max]));
     ws.getRow(1).font = {bold: true};
     ws.columns.forEach(c => c.width = 16);
+    if (hasStops()){
+      const w2 = wb.addWorksheet("Overstoppage");
+      w2.addRow(["Date", "Shift", "Fleet Code", "Fleet Type", "Stop Time", "Start Time", "Stopped (min)", "Engine on (min)", "Engine off (min)", "Geofence"]);
+      stopRows().filter(r => !state.ot || r.type === state.ot).sort((a, c) => a.stop < c.stop ? -1 : 1)
+        .forEach(r => w2.addRow([dmy(r.date), r.shift === "N" ? "Night Shift" : "Day Shift", r.fleet, r.type, r.stop, r.start, r.minutes, r.on, r.off, r.geo]));
+      w2.getRow(1).font = {bold: true};
+      w2.columns.forEach(c => c.width = 16);
+    }
     const buf = await wb.xlsx.writeBuffer();
-    saveFile(`${siteName()} overspeed ${tag()}.xlsx`, new Blob([buf], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+    saveFile(`${siteName()} overspeed${hasStops() ? " overstoppage" : ""} ${tag()}.xlsx`, new Blob([buf], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
   } finally { b.disabled = false; b.textContent = t; }
 }
 async function downloadExcel(){
