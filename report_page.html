@@ -66,6 +66,9 @@ button,select,input{font:inherit;color:inherit}
 .ov-remarks ol{margin:0;padding-left:20px}
 .ov-details summary{cursor:pointer;font-weight:800;font-size:15px;margin:4px 0 10px}
 .ov-scroll{overflow:auto;border-radius:12px}
+.rem-tag{display:inline-flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}
+.rem-tag::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--rc)}
+.rem-sum{margin-bottom:4px}
 .ov-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:12px;color:var(--ink-3)}
 .ov-sort th{cursor:pointer;user-select:none;white-space:nowrap}
 .ov-sort th:hover{color:var(--ink)}
@@ -908,7 +911,7 @@ function fdDays(labels, lines){
     series: lines.map(l => ({type: "line", name: l.name, data: l.values.map(v => Math.round(v)), symbolSize: 6, z: l.labels ? 3 : 2,
       lineStyle: {width: l.labels ? 3 : 2, type: l.dashed ? "dashed" : "solid", color: l.colour}, itemStyle: {color: l.colour},
       areaStyle: l.labels ? {color: l.colour, opacity: .06} : undefined,
-      label: l.labels ? {show: true, position: "top", fontSize: 10.5, fontWeight: 800, color: l.colour, formatter: p => p.value ? fmtN(p.value, 0) : ""} : undefined}))};
+      label: l.labels ? {show: true, position: "top", fontSize: 10.5, fontWeight: 800, color: l.colour, formatter: p => fmtN(p.value || 0, 0)} : undefined}))};
 }
 // a fuel-drop card shows its graph only when it is clicked; a click anywhere else
 // (another card, the page) closes it again - one graph open at a time
@@ -993,6 +996,25 @@ function remarks(R, n){
     const boxes = c.map(([f, gr]) => `<span class="fc"${day ? "" : ` title="${esc(f)}: ${gr.length} shift${gr.length > 1 ? "s" : ""} with ${esc(rem)}"`}>${esc(f)}${day ? "" : `<i>${gr.length}</i>`}</span>`).join("");
     return `<tr style="--rc:${remarkHex(rem)}"><td class="issue"><b>${esc(rem)}</b><span>${c.length} fleet${c.length > 1 ? "s" : ""}</span></td><td><div class="rem-fleets">${boxes}</div></td></tr>`;
   });
+  if (!day){
+    const two = twoShifts(), cnt = (a, sh) => a.filter(r => r.shift === sh).length;
+    const shCols = two ? `<th class="n">Day shift</th><th class="n">Night shift</th>` : "";
+    const shTds = a => two ? `<td class="n" data-v="${cnt(a, "D")}">${fmtN(cnt(a, "D"))}</td><td class="n" data-v="${cnt(a, "N")}">${fmtN(cnt(a, "N"))}</td>` : "";
+    const tag = rem => `<span class="rem-tag" style="--rc:${remarkHex(rem)}">${esc(rem)}</span>`;
+    const byIssue = [...groupBy(issues, r => r.remark)].map(([rem, a]) => ({rem, a, f: new Set(a.map(r => r.fleet)).size}))
+      .sort((x, y) => y.f - x.f || y.a.length - x.a.length);
+    const t1 = `<table class="ov-table rem-sum"><thead><tr><th>Issue</th><th class="n">Fleets</th>${shCols}<th class="n">Shifts with the issue</th></tr></thead><tbody>` +
+      byIssue.map(x => `<tr><td>${tag(x.rem)}</td><td class="n"><b>${fmtN(x.f)}</b></td>${shTds(x.a)}<td class="n">${fmtN(x.a.length)}</td></tr>`).join("") + `</tbody></table>`;
+    const fr = [...groupBy(issues, r => r.fleet + "|" + r.remark)].map(([, a]) => ({a, fleet: a[0].fleet, type: a[0].type || "", rem: a[0].remark,
+      days: new Set(a.map(r => r.date)).size, last: a.reduce((m, r) => r.date > m ? r.date : m, "")}))
+      .sort((x, y) => y.a.length - x.a.length || (x.fleet < y.fleet ? -1 : 1));
+    const t2 = sortTable("remFleets", `<th>Fleet Code</th><th>Fleet Type</th><th>Issue</th>${shCols}<th class="n">Shifts</th><th class="n">Days</th><th>Last seen</th>`,
+      fr.map(x => `<tr><td><b>${esc(x.fleet)}</b></td><td>${esc(x.type)}</td><td data-v="${esc(x.rem)}">${tag(x.rem)}</td>${shTds(x.a)}
+        <td class="n" data-v="${x.a.length}"><b>${fmtN(x.a.length)}</b></td><td class="n" data-v="${x.days}">${fmtN(x.days)}</td><td data-v="${x.last}">${fmtD(x.last)}</td></tr>`), "rows");
+    return h + `<div id="rem-list"${g ? " hidden" : ""}><div class="shift-title">Each issue</div><div class="ov-scroll">${t1}</div>
+      <div class="shift-title" style="margin-top:18px">Each fleet <small style="font-weight:500;color:var(--ink-3)">· one row per fleet and issue, the most shifts first</small></div>${t2}</div></div>
+      <div class="rem-pie"><div class="shift-title">Shifts with each remark</div><div class="chart" id="${pid}" style="height:320px"></div></div></div></section>`;
+  }
   return h + `<div id="rem-list"${g ? " hidden" : ""}><table class="rem-table"><thead><tr><th>Issue</th><th>Fleet codes${day ? "" : "<small>the number is how many shifts had the issue</small>"}</th></tr></thead><tbody>${trs.join("")}</tbody></table></div></div>
     <div class="rem-pie"><div class="shift-title">Shifts with each remark</div><div class="chart" id="${pid}" style="height:320px"></div></div></div></section>`;
 }
@@ -1088,17 +1110,20 @@ function buildOverspeed(){
     kpiStat(NV.blue, ICON.clock, "Time over the limit", fmtN(sum(R, "minutes"), 0), "min", "all events together"),
     kpiStat(NV.teal, ICON.road, "Distance over the limit", fmtN(sum(R, "km"), 1), "km", "driven while overspeeding")]]]);
   // 1. events and top speed of each fleet
-  const opt = nCombo(fleets.map(f => f.fleet), fleets.map(f => f.n), "Events", NV.red, fleets.map(f => f.max), "Max speed km/h");
+  const two = twoShifts(), topMax = g => Math.max(...g.map(r => r.max || 0));
+  const opt = day ? nCombo(fleets.map(f => f.fleet), fleets.map(f => f.n), "Events", NV.red, fleets.map(f => f.max), "Max speed km/h")
+    : nShiftChart(R, g => g.length, "Events", NV.red, {lines: [{name: "Max speed km/h", fn: topMax}]});
   let side = "";
-  if (!day){
-    const days = period(), short = d => d.slice(8) + "-" + d.slice(5, 7);
-    const id = "c" + Math.random().toString(36).slice(2, 9);
-    queue.push({id, opt: fdDays(days.map(short), [{name: "Events", colour: "#d92d20", labels: true,
-      values: days.map(d => R.filter(r => r.date === d).length)}])});
-    side = `<section class="ncard"><h3>Events day by day</h3><p class="cap">How many overspeed events each day.</p><div class="chart" id="${id}" style="height:340px"></div></section>`;
+  if (!day){                  // weekly / monthly: every day, Day + Night shift in one bar
+    const days = []; for (let d = $("start").value; d <= $("end").value; d = isoAdd(d, 1)) days.push(d);
+    side = nCard("Events day by day", two && !$("shift").value ? "Light = Day shift, dark = Night shift, the number = the whole day." : "How many overspeed events each day.",
+      nShiftChart(R, g => g.length, "Events", NV.red, {by: r => r.date, keys: days, label: d => d.slice(8) + "-" + d.slice(5, 7)}));
   }
+  // a month: the day-by-day chart gets the whole width under the fleets (30 bars do not fit beside it)
+  const wide = !day && (new Date($("end").value) - new Date($("start").value)) / 864e5 > 10;
   h += nSection(1, "Overspeed by fleet", "Bars: number of overspeed events. Line: the highest speed reached.",
-    nCard("Overspeed events of each fleet", "Sorted by the number of events.", opt), side);
+    nCard("Overspeed events of each fleet", day ? "Sorted by the number of events." : (shiftCap("events") || "Sorted by the number of events."), opt), wide ? "" : side);
+  if (wide) h += `<div class="grid">${side.replace('class="ncard ', 'class="ncard span3 ')}</div>`;
   // 2. summary table (as the old overspeed e-mail) + remarks
   const rem = [...groupBy(fleets, f => f.type)].filter(([, fs]) => fs.length > 1).map(([t, fs]) => {
     const f = fs.reduce((a, b) => b.max > a.max ? b : a);
@@ -1106,19 +1131,27 @@ function buildOverspeed(){
   // remarks right after the charts, above the summary (user 10-12-2026)
   if (rem.length) h += `<section class="card ov-remarks-card"><div class="ov-remarks" style="margin:0"><b>Remarks</b><ol>${rem.join("")}</ol></div></section>`;
   // tables show 5 rows; "Show all" opens the rest (user 11-12-2026)
-  const preview = (id, headHtml, rowsHtml, noun) => {
-    const more = rowsHtml.length - OV_PREVIEW;
-    const btn = more > 0 ? `<button type="button" class="ov-all" data-ovall="${id}" aria-expanded="false" data-n="${rowsHtml.length}" data-noun="${noun}">Show all ${fmtN(rowsHtml.length)} ${noun} ▾</button>` : "";
-    return `<section class="card"><div class="ov-bar"><span>Click a column name to sort.</span>${btn}</div>
-      <div class="ov-scroll"><table class="ov-table ov-sort" id="${id}" data-open="0"><thead><tr>${headHtml}</tr></thead><tbody>` +
-      rowsHtml.map((r, i) => i < OV_PREVIEW ? r : r.replace("<tr", '<tr hidden')).join("") + `</tbody></table></div></section>`;
-  };
+  const preview = (id, headHtml, rowsHtml, noun) => `<section class="card">${sortTable(id, headHtml, rowsHtml, noun)}</section>`;
   h += `<div class="sec"><h2>2. Summary</h2><p>${fmtN(fleets.length)} fleet${fleets.length > 1 ? "s" : ""}, one row each.</p></div>` +
-    preview("ovSum", `<th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th class="n">Speed limit</th><th class="n">Max speed</th>
+    preview("ovSum", `<th>Fleet Code</th><th>Fleet Type</th>${two ? `<th class="n">Day shift</th><th class="n">Night shift</th>` : ""}<th class="n">Events</th><th class="n">Speed limit</th><th class="n">Max speed</th>
       <th class="n">Time over limit</th><th class="n">Distance over limit</th>`,
-      fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n" data-v="${f.n}">${fmtN(f.n)}</td><td class="n" data-v="${f.limit}">${fmtN(f.limit, 0)} km/h</td>
-        <td class="n hot" data-v="${f.max}">${fmtN(f.max, 0)} km/h</td><td class="n" data-v="${f.min}">${fmtN(f.min, 0)} min</td><td class="n" data-v="${f.km}">${fmtN(f.km, 1)} km</td></tr>`), "fleets");
-  // 3. overspeed hour by hour: one row per fleet per clock hour (not every 1-minute event)
+      fleets.map(f => { const dn = sh => f.rs.filter(r => r.shift === sh).length;
+        return `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td>${two ? `<td class="n" data-v="${dn("D")}">${fmtN(dn("D"))}</td><td class="n" data-v="${dn("N")}">${fmtN(dn("N"))}</td>` : ""}<td class="n" data-v="${f.n}"><b>${fmtN(f.n)}</b></td><td class="n" data-v="${f.limit}">${fmtN(f.limit, 0)} km/h</td>
+        <td class="n hot" data-v="${f.max}">${fmtN(f.max, 0)} km/h</td><td class="n" data-v="${f.min}">${fmtN(f.min, 0)} min</td><td class="n" data-v="${f.km}">${fmtN(f.km, 1)} km</td></tr>`; }), "fleets");
+  // 3. weekly / monthly: one row per DAY (user 11-12-2026: aggregated); one day: hour by hour
+  if (!day){
+    const dd = [...groupBy(R, r => r.date)].map(([d, rs]) => { const t = rs.reduce((a, b) => (b.max || 0) > (a.max || 0) ? b : a);
+      return {d, rs, f: new Set(rs.map(r => r.fleet)).size, D: rs.filter(r => r.shift === "D").length, N: rs.filter(r => r.shift === "N").length, t}; })
+      .sort((a, b) => a.d < b.d ? -1 : 1);
+    return h + `<div class="sec"><h2>3. Overspeed day by day</h2><p>${fmtN(R.length)} event${R.length > 1 ? "s" : ""} in ${fmtN(dd.length)} day${dd.length > 1 ? "s" : ""}: one row per day.</p></div>` +
+      preview("ovDay", `<th>Date</th><th class="n">Fleets</th>${two ? `<th class="n">Day shift</th><th class="n">Night shift</th>` : ""}<th class="n">Events</th>
+        <th class="n">Time over limit</th><th class="n">Distance</th><th>Fastest fleet</th><th class="n">Max speed</th>`,
+        dd.map(x => `<tr><td data-v="${x.d}"><b>${fmtD(x.d)}</b></td><td class="n" data-v="${x.f}">${fmtN(x.f)}</td>${two ? `<td class="n" data-v="${x.D}">${fmtN(x.D)}</td><td class="n" data-v="${x.N}">${fmtN(x.N)}</td>` : ""}
+          <td class="n" data-v="${x.rs.length}"><b>${fmtN(x.rs.length)}</b></td><td class="n" data-v="${sum(x.rs, "minutes")}">${fmtN(sum(x.rs, "minutes"), 0)} min</td>
+          <td class="n" data-v="${sum(x.rs, "km")}">${fmtN(sum(x.rs, "km"), 1)} km</td><td>${esc(x.t.fleet)} <small style="color:var(--ink-3)">${esc(x.t.type || "")}</small></td>
+          <td class="n hot" data-v="${x.t.max}">${fmtN(x.t.max, 0)} km/h</td></tr>`), "days") + `</div>`;
+  }
+  // one day: overspeed hour by hour, one row per fleet per clock hour (not every 1-minute event)
   const hours = [...groupBy(R, r => r.fleet + "|" + r.start.slice(0, 13))].map(([, rs]) => {
     const s0 = rs.reduce((a, b) => a.start < b.start ? a : b), s1 = rs.reduce((a, b) => (a.stop || a.start) > (b.stop || b.start) ? a : b);
     return {fleet: rs[0].fleet, type: rs[0].type, hour: rs[0].start.slice(0, 13), n: rs.length, first: s0.start, last: s1.stop || s1.start,
@@ -1134,6 +1167,14 @@ function buildOverspeed(){
   return h;
 }
 const OV_PREVIEW = 5;
+// a table with clickable column names (sort) that shows 5 rows; "Show all" on the right opens the rest
+function sortTable(id, headHtml, rowsHtml, noun){
+  const more = rowsHtml.length - OV_PREVIEW;
+  const btn = more > 0 ? `<button type="button" class="ov-all" data-ovall="${id}" aria-expanded="false" data-n="${rowsHtml.length}" data-noun="${noun}">Show all ${fmtN(rowsHtml.length)} ${noun} ▾</button>` : "";
+  return `<div class="ov-bar"><span>Click a column name to sort.</span>${btn}</div>
+    <div class="ov-scroll"><table class="ov-table ov-sort" id="${id}" data-open="0"><thead><tr>${headHtml}</tr></thead><tbody>` +
+    rowsHtml.map((r, i) => i < OV_PREVIEW ? r : r.replace("<tr", '<tr hidden')).join("") + `</tbody></table></div>`;
+}
 document.addEventListener("click", e => {          // sort an overspeed table by the clicked column
   const th = e.target.closest(".ov-sort th"); if (!th) return;
   const t = th.closest("table"), col = th.cellIndex, asc = th.dataset.dir !== "asc";
@@ -1264,24 +1305,71 @@ function nCard(title, cap, opt, cls = "", h = 340){
 const nEmpty = (title, text, cls = "") => `<section class="ncard ${cls}"><h3>${title}</h3><p class="empty">${text}</p></section>`;
 const nBase = () => ({animation: true, animationDuration: 400, textStyle: {fontFamily: FONT},
   tooltip: {confine: true, valueFormatter: v => v == null ? "–" : fmtN(v, 1)}});
-// bars for each fleet (sorted, biggest first) + an optional line on the right axis
-function nCombo(names, bars, barName, colour, line, lineName, unit, line2, line2Name){
-  const n = names.length, labels = n <= 16;
-  return {...nBase(), tooltip: {...nBase().tooltip, trigger: "axis", axisPointer: {type: "shadow"}},
-    legend: {top: 0, right: 0, icon: "roundRect", itemWidth: 12, itemHeight: 8, textStyle: {color: "#475467", fontWeight: 600}},
-    grid: {left: 8, right: 8, top: 34, bottom: n > 30 ? 30 : 6, containLabel: true},
+// bars (one series, or Day shift + Night shift stacked) + up to two lines on the right axis.
+// EVERY bar shows its number (user 11-12-2026: "number or no number", not some): stacked bars
+// show the total on top. Crowded charts turn the numbers up so they never overlap. Lines: hover.
+function nChart({names, bars, colourFn, line, lineName, line2, line2Name, unit}){
+  const n = names.length, tight = Math.min(n, 30) > 14, pct = unit === "%", stacked = bars.length > 1;
+  const totals = names.map((_, i) => bars.reduce((t, b) => t + (b.data[i] || 0), 0));
+  const fmtV = v => v == null ? "" : fmtN(v, 0) + (pct ? "%" : "");
+  const lab = {show: true, position: "top", color: "#344054", fontWeight: 700, fontSize: tight ? 10 : 11,
+    backgroundColor: "rgba(255,255,255,0.92)", padding: [1, 2], borderRadius: 3,
+    ...(tight ? {rotate: 90, align: "left", verticalAlign: "middle", distance: 5} : {})};
+  // the bars are always on one stack; the numbers sit on an empty bar on top of it, drawn above the lines
+  const series = bars.map((b, k) => ({name: b.name, type: "bar", stack: "s", barMaxWidth: 34,
+    itemStyle: {color: b.colour},
+    data: b.data.map(v => ({value: r2(v), itemStyle: {color: colourFn ? colourFn(v) : b.colour,
+      borderRadius: !stacked || k === bars.length - 1 ? [6, 6, 0, 0] : 0}})),
+    label: {show: false}}));
+  series.push({name: "Total", type: "bar", stack: "s", silent: true, z: 5, barMaxWidth: 34, itemStyle: {color: "transparent"},
+    data: names.map(() => 0), label: {...lab, formatter: p => fmtV(bars.some(b => b.data[p.dataIndex] != null) ? totals[p.dataIndex] : null)}});
+  if (line) series.push({name: lineName, type: "line", yAxisIndex: 1, data: line.map(r2), symbol: "circle", symbolSize: 6,
+    lineStyle: {width: 2.5, color: NV.navy}, itemStyle: {color: NV.navy}});
+  if (line2) series.push({name: line2Name, type: "line", yAxisIndex: 1, data: line2.map(r2), symbol: "diamond", symbolSize: 7,
+    lineStyle: {width: 2.5, color: NV.amber, type: "dashed"}, itemStyle: {color: NV.amber}});
+  return {...nBase(),
+    tooltip: {...nBase().tooltip, trigger: "axis", axisPointer: {type: "shadow"}, formatter: ps => {
+      const i = ps[0].dataIndex;
+      let t = `<b>${esc(names[i])}</b>`;
+      for (const p of ps) if (p.seriesName !== "Total")
+        t += `<br>${p.marker}${esc(p.seriesName)}: <b>${p.value == null ? "–" : fmtN(p.value, 1) + (pct && p.seriesType === "bar" ? "%" : "")}</b>`;
+      return t + (stacked ? `<br><span style="display:inline-block;width:10px"></span>Total: <b>${fmtN(totals[i], 1)}</b>` : "");
+    }},
+    legend: {top: 0, right: 0, icon: "roundRect", itemWidth: 12, itemHeight: 8, textStyle: {color: "#475467", fontWeight: 600},
+      data: series.filter(x => x.name !== "Total").map(x => x.name)},
+    grid: {left: 8, right: 8, top: tight ? 62 : 34, bottom: n > 30 ? 30 : 6, containLabel: true},
     xAxis: {type: "category", data: names, axisTick: {show: false}, axisLine: {lineStyle: {color: "#e4e7ec"}},
       axisLabel: {color: "#475467", fontSize: n > 20 ? 10 : 11, fontWeight: 600, interval: 0, rotate: n > 8 ? 40 : 0}},
-    yAxis: [{type: "value", max: unit === "%" ? 100 : null, splitLine: {lineStyle: {color: "#f0f2f5"}}, axisLabel: {color: "#98a2b3", formatter: unit === "%" ? "{value}%" : null}},
+    yAxis: [{type: "value", max: pct ? 100 : null, splitLine: {lineStyle: {color: "#f0f2f5"}}, axisLabel: {color: "#98a2b3", formatter: pct ? "{value}%" : null}},
             {type: "value", show: !!line, splitLine: {show: false}, axisLabel: {color: "#98a2b3"}}],
     dataZoom: n > 30 ? [{type: "slider", height: 14, bottom: 4, startValue: 0, endValue: 29, showDetail: false, brushSelect: false, borderColor: "#e4e7ec"}, {type: "inside", startValue: 0, endValue: 29}] : [],
-    series: [{name: barName, type: "bar", barMaxWidth: 34, itemStyle: {color: typeof colour === "function" ? NV.green : colour},
-        data: bars.map((v, i) => ({value: r2(v), itemStyle: {color: typeof colour === "function" ? colour(v) : colour, borderRadius: [6, 6, 0, 0]}})),
-        label: {show: labels, position: "top", color: "#344054", fontWeight: 700, fontSize: 11, formatter: p => p.value == null ? "" : fmtN(p.value, 0) + (unit === "%" ? "%" : "")}},
-      ...(line ? [{name: lineName, type: "line", yAxisIndex: 1, data: line.map(r2), symbol: "circle", symbolSize: 6, lineStyle: {width: 2.5, color: NV.navy}, itemStyle: {color: NV.navy}}] : []),
-      ...(line2 ? [{name: line2Name, type: "line", yAxisIndex: 1, data: line2.map(r2), symbol: "diamond", symbolSize: 7,
-        lineStyle: {width: 2.5, color: NV.amber, type: "dashed"}, itemStyle: {color: NV.amber}}] : [])]};
+    series};
 }
+// one bar per fleet (sorted, biggest first) + an optional line on the right axis
+function nCombo(names, bars, barName, colour, line, lineName, unit, line2, line2Name){
+  const fn = typeof colour === "function";
+  return nChart({names, bars: [{name: barName, data: bars, colour: fn ? NV.green : colour}], colourFn: fn ? colour : null,
+    line, lineName, line2, line2Name, unit});
+}
+// Weekly / Monthly (user 11-12-2026: "aggregated ... whether it is day or night"): ONE chart, one bar
+// per fleet (or per day) = Day shift (light) + Night shift (dark), the total on top.
+const SHADE = {"#3b5bdb": "#9fb3f7", "#d9534f": "#f2aaa8", "#0f9f8f": "#86d6cc", "#7048e8": "#bba6f7"};
+function nShiftChart(rows, value, barName, colour, opts = {}){
+  // value(rows) -> number; opts: {by: r => key, keys: [...] (fixed order, e.g. the days), label: k => text,
+  //   lines: [{name, fn: rows -> number}]}
+  const by = opts.by || (r => r.fleet), g = groupBy(rows, by);
+  let keys = opts.keys || [...g.keys()].sort((a, b) => value(g.get(b)) - value(g.get(a)) || (a < b ? -1 : 1));
+  const only = $("shift").value, shs = twoShifts() ? ["D", "N"].filter(x => !only || x === only) : [""];
+  const of = k => g.get(k) || [];
+  const bars = shs.map(sh => ({name: sh === "D" ? "Day shift" : sh === "N" ? "Night shift" : barName,
+    colour: sh === "D" && shs.length > 1 ? (SHADE[colour] || colour) : colour,
+    data: keys.map(k => { const a = of(k).filter(r => !sh || r.shift === sh); return a.length ? value(a) : 0; })}));
+  const ln = (opts.lines || []).map(l => keys.map(k => of(k).length ? l.fn(of(k)) : null));
+  return nChart({names: keys.map(opts.label || (k => k)), bars, unit: opts.unit,
+    line: ln[0], lineName: (opts.lines || [])[0]?.name, line2: ln[1], line2Name: (opts.lines || [])[1]?.name});
+}
+const shiftCap = what => twoShifts() && !$("shift").value
+  ? `One bar per fleet: <b>light = Day shift</b>, <b>dark = Night shift</b>, the number on top = ${what} of both shifts together.` : "";
 // HMV (trucks, buses ...) drive: km per litre and litres per hour. HEMM (excavators, dozers ...)
 // work in place: litres per hour only (user 09-12-2026). From the sheet's "Perf. Group".
 const HEMM_TYPES = ["EXCAVATOR", "DOZER", "WHEEL DOZER", "WHEEL LOADER", "BACKHOE LOADER", "COMPACTOR", "GRADER", "HYDRA", "D.G SET"];
@@ -1388,7 +1476,12 @@ function buildNew(){
     hmv ? cp.map(r => r.k) : null, "km/L") : null;
   const cp = consP(R.fuel);
   const consCap = hmv ? "Bars: litres used. Lines: litres per hour and km per litre." : "Bars: litres used. Line: litres per hour.";
+  const wk = !isDaily();          // weekly / monthly: the shifts in one bar
+  const lphr = g => { const h = sum(g, "hours"); return h ? sum(g, "cons") / h : null; };
+  const kmpl1 = g => { const d = g.filter(r => (r.dist || 0) > 0), c = sum(d, "cons"); return c ? sum(d, "dist") / c : null; };
   h += nSection(++n, "Consumption", hmv ? "Litres used by each fleet, litres per engine hour and km per litre." : "Litres used by each fleet, and litres per engine hour.",
+    cp.length && wk ? nCard(`Fuel used by each ${esc(t)}`, shiftCap("litres") ? shiftCap("litres") + " " + consCap.replace("Bars: litres used. ", "") : consCap,
+      nShiftChart(R.fuel, g => sum(g, "cons"), "Litres", NV.blue, {lines: [{name: "l/hr", fn: lphr}, ...(hmv ? [{name: "km/L", fn: kmpl1}] : [])]}), "", 380) :
     cp.length && nPairs() ? nPair(`Fuel used by each ${esc(t)}`, consCap, R.fuel, a => consO(consP(a))) :
     cp.length ? nCard(`Fuel used by each ${esc(t)}`, consCap, consO(cp))
       : nEmpty(`Fuel used by each ${esc(t)}`, t === BOWSER ? "The diesel bowser fills the other fleets, so its fuel is not counted here." : "No fuel consumption without remarks in these days."),
@@ -1413,12 +1506,17 @@ function buildNew(){
     const tpP = a => perFleet(a, g => ({n: sum(g, "trips"), tph: mean(g, "tph"), b: sum(g, "bcm"), bph: mean(g, "bph")}));
     const tripsO = a => { const x = tpP(a).sort((p, q) => q.n - p.n); return x.length ? nCombo(x.map(r => r.fleet), x.map(r => r.n), "Trips", NV.teal, x.map(r => r.tph), "Trips per hour") : null; };
     const bcmO = a => { const x = tpP(a).sort((p, q) => q.b - p.b); return x.length ? nCombo(x.map(r => r.fleet), x.map(r => r.b), "BCM", NV.violet, x.map(r => r.bph), "BCM per hour") : null; };
+    const perH = k => g => { const hh = sum(g, "hours"); return hh ? sum(g, k) / hh : null; };
     h += nSection(++n, "Trips", "Trips made by each fleet, and trips per hour.",
+      tp.length && wk ? nCard(`Trips of each ${esc(t)}`, (shiftCap("trips") + " Line: trips per hour.").trim(),
+        nShiftChart(R.tips, g => sum(g, "trips"), "Trips", NV.teal, {lines: [{name: "Trips per hour", fn: perH("trips")}]}), "", 380) :
       tp.length && nPairs() ? nPair(`Trips of each ${esc(t)}`, "Bars: trips. Line: trips per hour.", R.tips, tripsO) :
       tp.length ? nCard(`Trips of each ${esc(t)}`, "Bars: trips. Line: trips per hour.", nCombo(byTrips.map(r => r.fleet), byTrips.map(r => r.n), "Trips", NV.teal, byTrips.map(r => r.tph), "Trips per hour"))
         : nEmpty(`Trips of each ${esc(t)}`, "This fleet type has no trips in these days."),
       tp.length ? nSide("Trips", R.tips, "trips", NV.teal, false) : "");
     h += nSection(++n, "Production", "BCM moved by each fleet, and BCM per hour.",
+      tp.length && wk ? nCard(`BCM of each ${esc(t)}`, (shiftCap("BCM") + " Line: BCM per hour.").trim(),
+        nShiftChart(R.tips, g => sum(g, "bcm"), "BCM", NV.violet, {lines: [{name: "BCM per hour", fn: perH("bcm")}]}), "", 380) :
       tp.length && nPairs() ? nPair(`BCM of each ${esc(t)}`, "Bars: BCM. Line: BCM per hour.", R.tips, bcmO) :
       tp.length ? nCard(`BCM of each ${esc(t)}`, "Bars: BCM. Line: BCM per hour.", nCombo(byBcm.map(r => r.fleet), byBcm.map(r => r.b), "BCM", NV.violet, byBcm.map(r => r.bph), "BCM per hour"))
         : nEmpty(`BCM of each ${esc(t)}`, "This fleet type has no production in these days."),
