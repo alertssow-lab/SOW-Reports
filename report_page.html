@@ -1116,22 +1116,8 @@ function buildOverspeed(){
       fleets.map(f => { const dn = sh => f.rs.filter(r => r.shift === sh).length;
         return `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td>${two ? `<td class="n" data-v="${dn("D")}">${fmtN(dn("D"))}</td><td class="n" data-v="${dn("N")}">${fmtN(dn("N"))}</td>` : ""}<td class="n" data-v="${f.n}"><b>${fmtN(f.n)}</b></td><td class="n" data-v="${f.limit}">${fmtN(f.limit, 0)} km/h</td>
         <td class="n hot" data-v="${f.max}">${fmtN(f.max, 0)} km/h</td><td class="n" data-v="${f.min}">${fmtN(f.min, 0)} min</td><td class="n" data-v="${f.km}">${fmtN(f.km, 1)} km</td></tr>`; }), "fleets");
-  // weekly / monthly: no 3rd table (user 11-12-2026). One day: overspeed hour by hour
-  if (!day) return h + `</div>`;
-  // one day: overspeed hour by hour, one row per fleet per clock hour (not every 1-minute event)
-  const hours = [...groupBy(R, r => r.fleet + "|" + r.start.slice(0, 13))].map(([, rs]) => {
-    const s0 = rs.reduce((a, b) => a.start < b.start ? a : b), s1 = rs.reduce((a, b) => (a.stop || a.start) > (b.stop || b.start) ? a : b);
-    return {fleet: rs[0].fleet, type: rs[0].type, hour: rs[0].start.slice(0, 13), n: rs.length, first: s0.start, last: s1.stop || s1.start,
-            min: sum(rs, "minutes"), km: sum(rs, "km"), limit: Math.max(...rs.map(r => r.limit || 0)), max: Math.max(...rs.map(r => r.max || 0))};
-  }).sort((a, b) => a.hour < b.hour ? -1 : a.hour > b.hour ? 1 : b.n - a.n);
-  const hh = x => x.slice(11, 13) + ":00", nextH = x => String((+x.slice(11, 13) + 1) % 24).padStart(2, "0") + ":00";
-  h += `<div class="sec"><h2>3. Overspeed hour by hour</h2><p>${fmtN(R.length)} event${R.length > 1 ? "s" : ""} in ${fmtN(hours.length)} fleet-hour${hours.length > 1 ? "s" : ""}: one row per fleet per hour.</p></div>` +
-    preview("ovHour", `<th>Hour</th><th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th>First – last</th>
-      <th class="n">Time over limit</th><th class="n">Distance</th><th class="n">Limit</th><th class="n">Max speed</th>`,
-      hours.map(x => `<tr><td data-v="${x.hour}">${day ? "" : fmtD(x.hour.slice(0, 10)) + " "}<b>${hh(x.hour)}–${nextH(x.hour)}</b></td><td><b>${esc(x.fleet)}</b></td><td>${esc(x.type)}</td>
-        <td class="n" data-v="${x.n}">${fmtN(x.n)}</td><td data-v="${x.first}">${x.first.slice(11, 16)} – ${x.last.slice(11, 16)}</td><td class="n" data-v="${x.min}">${fmtN(x.min, 0)} min</td>
-        <td class="n" data-v="${x.km}">${fmtN(x.km, 1)} km</td><td class="n" data-v="${x.limit}">${fmtN(x.limit, 0)}</td><td class="n hot" data-v="${x.max}">${fmtN(x.max, 0)} km/h</td></tr>`), "rows") + `</div>`;
-  return h;
+  // no 3rd table, daily, weekly or monthly (user 11-12-2026): the charts, remarks and summary only
+  return h + `</div>`;
 }
 const OV_PREVIEW = 5;
 // a table with clickable column names (sort) that shows 5 rows; "Show all" on the right opens the rest
