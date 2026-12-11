@@ -66,7 +66,13 @@ button,select,input{font:inherit;color:inherit}
 .ov-remarks ol{margin:0;padding-left:20px}
 .ov-details summary{cursor:pointer;font-weight:800;font-size:15px;margin:4px 0 10px}
 .ov-scroll{overflow:auto;border-radius:12px}
-.ov-all{margin-top:12px;background:none;border:1px solid var(--line);border-radius:9px;padding:8px 14px;font-weight:700;font-size:13px;color:#3b5bdb;cursor:pointer}
+.ov-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:12px;color:var(--ink-3)}
+.ov-sort th{cursor:pointer;user-select:none;white-space:nowrap}
+.ov-sort th:hover{color:var(--ink)}
+.ov-sort th::after{content:" \2195";opacity:.35}
+.ov-sort th[data-dir=asc]::after{content:" \25B2";opacity:1;color:#3b5bdb}
+.ov-sort th[data-dir=desc]::after{content:" \25BC";opacity:1;color:#3b5bdb}
+.ov-all{margin-left:auto;background:none;border:1px solid var(--line);border-radius:9px;padding:8px 14px;font-weight:700;font-size:13px;color:#3b5bdb;cursor:pointer}
 .ov-all:hover{background:var(--soft)}
 .btn.excel{background:#21a366;color:#fff}
 .topbar label select,.topbar label input{min-width:130px}
@@ -1102,16 +1108,16 @@ function buildOverspeed(){
   // tables show 5 rows; "Show all" opens the rest (user 11-12-2026)
   const preview = (id, headHtml, rowsHtml, noun) => {
     const more = rowsHtml.length - OV_PREVIEW;
-    return `<section class="card"><div class="ov-scroll"><table class="ov-table" id="${id}"><thead><tr>${headHtml}</tr></thead><tbody>` +
-      rowsHtml.map((r, i) => i < OV_PREVIEW ? r : r.replace("<tr", '<tr class="ov-more" hidden')).join("") + `</tbody></table></div>` +
-      (more > 0 ? `<button type="button" class="ov-all" data-ovall="${id}" aria-expanded="false" data-n="${rowsHtml.length}" data-noun="${noun}">Show all ${fmtN(rowsHtml.length)} ${noun} ▾</button>` : "") +
-      `</section>`;
+    const btn = more > 0 ? `<button type="button" class="ov-all" data-ovall="${id}" aria-expanded="false" data-n="${rowsHtml.length}" data-noun="${noun}">Show all ${fmtN(rowsHtml.length)} ${noun} ▾</button>` : "";
+    return `<section class="card"><div class="ov-bar"><span>Click a column name to sort.</span>${btn}</div>
+      <div class="ov-scroll"><table class="ov-table ov-sort" id="${id}" data-open="0"><thead><tr>${headHtml}</tr></thead><tbody>` +
+      rowsHtml.map((r, i) => i < OV_PREVIEW ? r : r.replace("<tr", '<tr hidden')).join("") + `</tbody></table></div></section>`;
   };
   h += `<div class="sec"><h2>2. Summary</h2><p>${fmtN(fleets.length)} fleet${fleets.length > 1 ? "s" : ""}, one row each.</p></div>` +
     preview("ovSum", `<th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th class="n">Speed limit</th><th class="n">Max speed</th>
       <th class="n">Time over limit</th><th class="n">Distance over limit</th>`,
-      fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n">${fmtN(f.n)}</td><td class="n">${fmtN(f.limit, 0)} km/h</td>
-        <td class="n hot">${fmtN(f.max, 0)} km/h</td><td class="n">${fmtN(f.min, 0)} min</td><td class="n">${fmtN(f.km, 1)} km</td></tr>`), "fleets");
+      fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n" data-v="${f.n}">${fmtN(f.n)}</td><td class="n" data-v="${f.limit}">${fmtN(f.limit, 0)} km/h</td>
+        <td class="n hot" data-v="${f.max}">${fmtN(f.max, 0)} km/h</td><td class="n" data-v="${f.min}">${fmtN(f.min, 0)} min</td><td class="n" data-v="${f.km}">${fmtN(f.km, 1)} km</td></tr>`), "fleets");
   // 3. overspeed hour by hour: one row per fleet per clock hour (not every 1-minute event)
   const hours = [...groupBy(R, r => r.fleet + "|" + r.start.slice(0, 13))].map(([, rs]) => {
     const s0 = rs.reduce((a, b) => a.start < b.start ? a : b), s1 = rs.reduce((a, b) => (a.stop || a.start) > (b.stop || b.start) ? a : b);
@@ -1122,16 +1128,28 @@ function buildOverspeed(){
   h += `<div class="sec"><h2>3. Overspeed hour by hour</h2><p>${fmtN(R.length)} event${R.length > 1 ? "s" : ""} in ${fmtN(hours.length)} fleet-hour${hours.length > 1 ? "s" : ""}: one row per fleet per hour.</p></div>` +
     preview("ovHour", `<th>Hour</th><th>Fleet Code</th><th>Fleet Type</th><th class="n">Events</th><th>First – last</th>
       <th class="n">Time over limit</th><th class="n">Distance</th><th class="n">Limit</th><th class="n">Max speed</th>`,
-      hours.map(x => `<tr><td>${day ? "" : fmtD(x.hour.slice(0, 10)) + " "}<b>${hh(x.hour)}–${nextH(x.hour)}</b></td><td><b>${esc(x.fleet)}</b></td><td>${esc(x.type)}</td>
-        <td class="n">${fmtN(x.n)}</td><td>${x.first.slice(11, 16)} – ${x.last.slice(11, 16)}</td><td class="n">${fmtN(x.min, 0)} min</td>
-        <td class="n">${fmtN(x.km, 1)} km</td><td class="n">${fmtN(x.limit, 0)}</td><td class="n hot">${fmtN(x.max, 0)} km/h</td></tr>`), "rows") + `</div>`;
+      hours.map(x => `<tr><td data-v="${x.hour}">${day ? "" : fmtD(x.hour.slice(0, 10)) + " "}<b>${hh(x.hour)}–${nextH(x.hour)}</b></td><td><b>${esc(x.fleet)}</b></td><td>${esc(x.type)}</td>
+        <td class="n" data-v="${x.n}">${fmtN(x.n)}</td><td data-v="${x.first}">${x.first.slice(11, 16)} – ${x.last.slice(11, 16)}</td><td class="n" data-v="${x.min}">${fmtN(x.min, 0)} min</td>
+        <td class="n" data-v="${x.km}">${fmtN(x.km, 1)} km</td><td class="n" data-v="${x.limit}">${fmtN(x.limit, 0)}</td><td class="n hot" data-v="${x.max}">${fmtN(x.max, 0)} km/h</td></tr>`), "rows") + `</div>`;
   return h;
 }
 const OV_PREVIEW = 5;
+document.addEventListener("click", e => {          // sort an overspeed table by the clicked column
+  const th = e.target.closest(".ov-sort th"); if (!th) return;
+  const t = th.closest("table"), col = th.cellIndex, asc = th.dataset.dir !== "asc";
+  t.querySelectorAll("th").forEach(x => { delete x.dataset.dir; });
+  th.dataset.dir = asc ? "asc" : "desc";
+  const val = tr => { const c = tr.cells[col]; const v = c.dataset.v ?? c.innerText.trim(); const n = Number(v); return v !== "" && !isNaN(n) ? n : v.toLowerCase(); };
+  const rows = [...t.tBodies[0].rows].sort((a, b) => { const x = val(a), y = val(b);
+    return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1); });
+  const open = t.dataset.open === "1";
+  rows.forEach((tr, i) => { tr.hidden = !open && i >= OV_PREVIEW; t.tBodies[0].appendChild(tr); });
+});
 document.addEventListener("click", e => {          // "Show all ..." / "Show less" under an overspeed table
   const b = e.target.closest("[data-ovall]"); if (!b) return;
-  const open = b.getAttribute("aria-expanded") !== "true";
-  document.querySelectorAll(`#${b.dataset.ovall} .ov-more`).forEach(tr => tr.hidden = !open);
+  const open = b.getAttribute("aria-expanded") !== "true", t = document.getElementById(b.dataset.ovall);
+  t.dataset.open = open ? "1" : "0";
+  [...t.tBodies[0].rows].forEach((tr, i) => tr.hidden = !open && i >= OV_PREVIEW);
   b.setAttribute("aria-expanded", String(open));
   b.textContent = open ? "Show less ▴" : `Show all ${fmtN(+b.dataset.n)} ${b.dataset.noun} ▾`;
   if (window.__fit) window.__fit();
