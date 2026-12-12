@@ -1097,11 +1097,13 @@ function overstopSection(n){
   const what = new Set(DATA.overstop.filter(r => r.site === siteKey()).map(r => r.type)).has("DUMP TRUCK") ? "ADTs and dump trucks" : "ADTs";
   let h = `<div class="sec" id="overstop"><h2>${n}. Overstoppage</h2><p>Stops of 30 minutes or longer (${what}), from the portal's Over Stoppage Report. Each day runs 07:30 AM to 07:30 AM.</p></div>${chips}`;
   if (!R.length) return h + `<section class="card"><div class="fd-none">No stop of 30 minutes or longer ${when}.</div></section>`;
-  const fleets = [...groupBy(R, r => r.fleet)].map(([fleet, rs]) => {
+  const perFleet = rows => [...groupBy(rows, r => r.fleet)].map(([fleet, rs]) => {
     const geo = [...groupBy(rs.filter(r => r.geo), r => r.geo)].sort((a, b) => sum(b[1], "minutes") - sum(a[1], "minutes"))[0];
     return {fleet, rs, type: rs[0].type, n: rs.length, min: sum(rs, "minutes"), on: sum(rs, "on"), off: sum(rs, "off"),
             long: Math.max(...rs.map(r => r.minutes || 0)), geo: geo ? geo[0] : ""};
   }).sort((a, b) => b.min - a.min);
+  // the ADT / DUMP TRUCK buttons choose the cards and graphs; the table = every fleet (user 12-12-2026)
+  const fleets = perFleet(R), allF = perFleet(all);
   const top = R.reduce((a, b) => (b.minutes || 0) > (a.minutes || 0) ? b : a);
   const on = sum(R, "on"), tot = sum(R, "minutes");
   h += kgroups([["Overstoppage", NV.slate, [
@@ -1130,7 +1132,7 @@ function overstopSection(n){
   const two = twoShifts(), dn = (rs, sh) => rs.filter(r => r.shift === sh).length;
   h += `<section class="card">${sortTable("osSum", `<th>Fleet Code</th><th>Fleet Type</th><th class="n">Long stops</th>${two ? `<th class="n">Day shift</th><th class="n">Night shift</th>` : ""}
       <th class="n">Time stopped</th><th class="n">Engine on</th><th class="n">Engine off</th><th class="n">Longest stop</th><th>Most time at</th>`,
-    fleets.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n" data-v="${f.n}"><b>${fmtN(f.n)}</b></td>
+    allF.map(f => `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td><td class="n" data-v="${f.n}"><b>${fmtN(f.n)}</b></td>
       ${two ? `<td class="n" data-v="${dn(f.rs, "D")}">${fmtN(dn(f.rs, "D"))}</td><td class="n" data-v="${dn(f.rs, "N")}">${fmtN(dn(f.rs, "N"))}</td>` : ""}
       <td class="n" data-v="${f.min}">${fmtHM(f.min)}</td><td class="n hot" data-v="${f.on}">${fmtHM(f.on)}</td><td class="n" data-v="${f.off}">${fmtHM(f.off)}</td>
       <td class="n" data-v="${f.long}">${fmtHM(f.long)}</td><td>${esc(f.geo || "–")}</td></tr>`), "fleets")}</section>`;
@@ -1152,9 +1154,11 @@ function buildOverspeedOnly(){
   let h = `<div class="nv">${types.length ? chips : ""}`;
   if (DATA.overspeed_note) h += `<div class="notice">${esc(DATA.overspeed_note)}</div>`;
   if (!R.length) return h + `<section class="card"><div class="fd-none">No overspeed ${when}.</div></section></div>`;
-  const fleets = [...groupBy(R, r => r.fleet)].map(([fleet, rs]) => ({fleet, rs, type: rs[0].type, n: rs.length,
+  const perFleet = rows => [...groupBy(rows, r => r.fleet)].map(([fleet, rs]) => ({fleet, rs, type: rs[0].type, n: rs.length,
     limit: Math.max(...rs.map(r => r.limit || 0)), max: Math.max(...rs.map(r => r.max || 0)),
     min: sum(rs, "minutes"), km: sum(rs, "km")})).sort((a, b) => b.n - a.n || b.max - a.max);
+  // the fleet-type buttons choose the cards and graphs; remarks + summary = every fleet (user 12-12-2026)
+  const fleets = perFleet(R), allF = perFleet(all);
   const top = R.reduce((a, b) => (b.max || 0) > (a.max || 0) ? b : a);
   h += kgroups([["Overspeed", NV.red, [
     kpiStat(NV.red, ICON.gauge, "Overspeed events", fmtN(R.length), "", when),
@@ -1180,17 +1184,17 @@ function buildOverspeedOnly(){
     nCard("Overspeed events of each fleet", day ? "Sorted by the number of events." : (shiftCap("events") || "Sorted by the number of events."), opt), wide ? "" : side);
   if (wide) h += `<div class="grid">${side.replace('class="ncard ', 'class="ncard span3 ')}</div>`;
   // 2. summary table (as the old overspeed e-mail) + remarks
-  const rem = [...groupBy(fleets, f => f.type)].filter(([, fs]) => fs.length > 1).map(([t, fs]) => {
+  const rem = [...groupBy(allF, f => f.type)].filter(([, fs]) => fs.length > 1).map(([t, fs]) => {
     const f = fs.reduce((a, b) => b.max > a.max ? b : a);
     return `<li><b style="display:inline">${esc(f.fleet)}</b> has the highest speed among all ${esc(t)}s: ${fmtN(f.max, 0)} km/h, with ${fmtN(f.min, 0)} minutes over the limit.</li>`; });
   // remarks right after the charts, above the summary (user 10-12-2026)
   if (rem.length) h += `<section class="card ov-remarks-card"><div class="ov-remarks" style="margin:0"><b>Remarks</b><ol>${rem.join("")}</ol></div></section>`;
   // tables show 5 rows; "Show all" opens the rest (user 11-12-2026)
   const preview = (id, headHtml, rowsHtml, noun) => `<section class="card">${sortTable(id, headHtml, rowsHtml, noun)}</section>`;
-  h += `<div class="sec"><h2>2. Summary</h2><p>${fmtN(fleets.length)} fleet${fleets.length > 1 ? "s" : ""}, one row each.</p></div>` +
+  h += `<div class="sec"><h2>2. Summary</h2><p>${fmtN(allF.length)} fleet${allF.length > 1 ? "s" : ""} of every type, one row each.</p></div>` +
     preview("ovSum", `<th>Fleet Code</th><th>Fleet Type</th>${two ? `<th class="n">Day shift</th><th class="n">Night shift</th>` : ""}<th class="n">Events</th><th class="n">Speed limit</th><th class="n">Max speed</th>
       <th class="n">Time over limit</th><th class="n">Distance over limit</th>`,
-      fleets.map(f => { const dn = sh => f.rs.filter(r => r.shift === sh).length;
+      allF.map(f => { const dn = sh => f.rs.filter(r => r.shift === sh).length;
         return `<tr><td><b>${esc(f.fleet)}</b></td><td>${esc(f.type)}</td>${two ? `<td class="n" data-v="${dn("D")}">${fmtN(dn("D"))}</td><td class="n" data-v="${dn("N")}">${fmtN(dn("N"))}</td>` : ""}<td class="n" data-v="${f.n}"><b>${fmtN(f.n)}</b></td><td class="n" data-v="${f.limit}">${fmtN(f.limit, 0)} km/h</td>
         <td class="n hot" data-v="${f.max}">${fmtN(f.max, 0)} km/h</td><td class="n" data-v="${f.min}">${fmtN(f.min, 0)} min</td><td class="n" data-v="${f.km}">${fmtN(f.km, 1)} km</td></tr>`; }), "fleets");
   // no 3rd table, daily, weekly or monthly (user 11-12-2026): the charts, remarks and summary only
