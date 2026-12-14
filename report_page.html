@@ -684,7 +684,7 @@ async function load(force){
     const r = await fetch("/api/data?site=" + encodeURIComponent(want || "") + (force ? "&refresh=1" : ""));
     if (r.status === 401){ showLogin(); return; }
     DATA = await r.json(); DATA.tips ||= [];
-    $("updated").textContent = OFFLINE ? `Report saved ${OFFLINE.made}` : DATA.read_at ? "Sheets read " + DATA.read_at : "";
+    $("updated").textContent = OFFLINE ? "" : DATA.read_at ? "Sheets read " + localTime(DATA.read_at) : "";
     const changed = DATA.site !== state.site; state.site = DATA.site;
     if (changed) state.tf = {};
     setupSites(); setupDates(changed); render();
@@ -696,6 +696,14 @@ function setupSites(){
   sel.innerHTML = sites.map(s => `<option value="${esc(s.key)}">${esc(s.name)}</option>`).join("");
   $("sitepick").hidden = !(DATA.staff ? sites.length >= 1 : sites.length >= 2);
   sel.value = DATA.site || cur;
+}
+// a time sent in UTC ("2026-12-14T09:00:00Z") shown in this computer's own time zone
+// (IST on a PC in India - set by the computer itself, nothing to choose); other text as it is
+function localTime(t){
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(String(t))) return t;
+  const d = new Date(t); if (isNaN(d)) return t;
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 const siteKey = () => DATA.site || ((DATA.sites || [])[0] || {}).key;
 const siteName = () => ((DATA.sites || []).find(s => s.key === siteKey()) || {}).name || siteKey() || "";
@@ -1179,10 +1187,18 @@ const alDates = () => !hasAlerts() ? [] : [...new Set(Object.entries(DATA.alerts
   .flatMap(([, rs]) => rs.map(r => String(r._Date || "").slice(0, 10))).filter(Boolean))].sort();
 const alFleet = r => String(r["Fleet Code"] || r.Fleet || r.fleet || r.fleet_code || "");
 const alNum = v => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return isFinite(n) ? n : 0; };
+// Offline fleets: only the ones whose last message is within the last 2 months of that day
+// (user 14-12-2026: fleets silent since last year are not shown). No last message = kept.
+const AL_OFFLINE_MONTHS = 2;
+function alMonthsBack(iso, m){ const d = new Date(iso + "T12:00:00"); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 10); }
+function alOffRecent(r){
+  const lm = String(r["last message date time"] || "").slice(0, 10);
+  return !/^\d{4}-\d{2}-\d{2}$/.test(lm) || lm >= alMonthsBack(String(r._Date || "").slice(0, 10), AL_OFFLINE_MONTHS);
+}
 function alRows(sec, s0 = $("start").value, e0 = $("end").value){
   const rs = ((DATA.alerts || {}).tabs || {})[sec] || [];
   return rs.filter(r => { const d = String(r._Date || "").slice(0, 10);
-    return d >= s0 && d <= e0 && (!alMsl() || r._Area === state.alArea); });
+    return d >= s0 && d <= e0 && (!alMsl() || r._Area === state.alArea) && (sec !== "Offline_fleets" || alOffRecent(r)); });
 }
 // a day's live snapshot (Offline / Fuel 0) and "new since yesterday"
 function alPrevSet(sec, day){
@@ -1376,7 +1392,7 @@ function alStdSections(R, sec){
     h += sec(3, "Tampering & Security", b);
   }
   if (R.Offline_fleets || R.Fuel_level_0){
-    let b = "";
+    let b = R.Offline_fleets ? `<p class="al-p">Offline fleets: only those whose last message is within the last ${AL_OFFLINE_MONTHS} months.</p>` : "";
     if (R.day){
       if (R.Offline_fleets){
         const o = R.Offline_fleets, nw = R.Offline_fleets_NEW, row = x => { const [p, a] = alAction(x["last message date time"], R.e0); return [alFleet(x), x["last message date time"], p, a]; };
@@ -1429,7 +1445,7 @@ function alMslSections(R, sec){
   if (R.Offline_fleets){
     if (R.day){
       const o = R.Offline_fleets, nw = R.Offline_fleets_NEW;
-      h += S("Offline fleets", p(`Total offline fleets: ${o.length}`) + p(`New offline fleets: ${nw.length}`) +
+      h += S("Offline fleets", p(`Only fleets whose last message is within the last ${AL_OFFLINE_MONTHS} months.`) + p(`Total offline fleets: ${o.length}`) + p(`New offline fleets: ${nw.length}`) +
         p("These fleets are offline and the list of fleet code with their last message and reason is given below: (Note: Contains only fleets not in the previous list)") +
         (nw.length ? alTable("alOffNew", ["Fleet", "Last Message", "Reason"], nw.map(x => [alFleet(x), x["last message date time"], x.Reason || "Offline"]), "fleets") : p("No new offline fleets.")) +
         (o.length ? `<h4 class="al-h">All offline fleets</h4>` + alTable("alOff", ["Fleet", "Last Message", "Reason"], o.map(x => [alFleet(x), x["last message date time"], x.Reason || "Offline"]), "fleets") : ""));
@@ -2452,8 +2468,7 @@ function downloadLiveReport(){
     waiting: [], waiting_why: {}, read_at: DATA.read_at || ""};
   const pressed = document.querySelector('#kind button[aria-pressed="true"]');
   const saved = {start: s, end: e, kind: pressed ? pressed.dataset.k : "", shift: $("shift").value,
-    area: curArea(), tf: {...state.tf}, remView: state.remView, view: state.view, nt: state.nt, page: state.page, ot: state.ot, ost: state.ost,
-    made: new Date().toLocaleString("en-GB", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}).replace(/\//g, "-")};
+    area: curArea(), tf: {...state.tf}, remView: state.remView, view: state.view, nt: state.nt, page: state.page, ot: state.ot, ost: state.ost};
   const safe = o => JSON.stringify(o).replace(/</g, "\\u003c");
   const a = PAGE_SRC.indexOf("window.__DATA = "), b = PAGE_SRC.indexOf("\nconst OFFLINE = window.__OFFLINE;");
   if (a < 0 || b < 0) return downloadOriginalReport();

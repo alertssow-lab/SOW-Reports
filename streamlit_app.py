@@ -321,7 +321,8 @@ def site_data(site):
             "overstop": stops if site in overstoppage_sheet_ids() else None,
             # None = no "<site> Alerts" sheet yet
             "alerts": alerts,
-            "read_at": dt.datetime.now().strftime("%d-%m-%Y %H:%M")}
+            # UTC; the page shows it in the viewer's own time zone (IST in India)
+            "read_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def setup_problem():
