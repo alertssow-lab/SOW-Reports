@@ -67,7 +67,7 @@ button,select,input{font:inherit;color:inherit}
 .ov-details summary{cursor:pointer;font-weight:800;font-size:15px;margin:4px 0 10px}
 .ov-scroll{overflow:auto;border-radius:12px}
 .al-note{border-radius:10px;padding:10px 14px;font-weight:700;font-size:13px;margin:4px 0 12px;background:#eef1f8;color:#1f2d5a}
-.al-note.ok{background:#e3f2e8;color:#2e864b}.al-note.warn{background:#fff1cc;color:#8a5800}.al-note.danger{background:#fce5e0;color:#c0392b}
+.al-note.al-n-ok{background:#e3f2e8;color:#2e864b}.al-note.al-n-warn{background:#fff1cc;color:#8a5800}.al-note.al-n-danger{background:#fce5e0;color:#c0392b}
 .al-h{margin:18px 0 8px;font-size:14px;color:var(--ink)}
 .al-h:first-child{margin-top:0}
 .al-p{margin:0 0 10px;color:var(--ink-2);font-size:13.5px;line-height:1.5}
@@ -359,9 +359,9 @@ html,body{overflow:hidden}
 @media (prefers-color-scheme: dark){
 :root:not([data-theme=light]) .fd-none{background:#12261b;color:#86efac}
 :root:not([data-theme=light]) .al-note{background:#1b2333;color:#a9b8ff}
-:root:not([data-theme=light]) .al-note.ok{background:#12261b;color:#86efac}
-:root:not([data-theme=light]) .al-note.warn{background:#2b2210;color:#fcd34d}
-:root:not([data-theme=light]) .al-note.danger{background:#2c1513;color:#fca5a5}
+:root:not([data-theme=light]) .al-note.al-n-ok{background:#12261b;color:#86efac}
+:root:not([data-theme=light]) .al-note.al-n-warn{background:#2b2210;color:#fcd34d}
+:root:not([data-theme=light]) .al-note.al-n-danger{background:#2c1513;color:#fca5a5}
 :root:not([data-theme=light]) .al-sev.al-critical,:root:not([data-theme=light]) .al-sev.al-high{color:#fca5a5}
 :root:not([data-theme=light]) .al-sev.al-medium{color:#fcd34d}
 :root:not([data-theme=light]) .ic.blue{background:rgba(68,114,196,.18);color:#8db4ff}
@@ -397,6 +397,12 @@ html,body{overflow:hidden}
 :root[data-theme=dark] .allgood,:root[data-theme=dark] .fp-ok{background:#12261b;color:#86efac}
 :root[data-theme=dark] .notice{background:var(--card)}
 :root[data-theme=dark] .info{border-color:#7d8794;color:#aab4c0}
+:root[data-theme=dark] .al-note{background:#1b2333;color:#a9b8ff}
+:root[data-theme=dark] .al-note.al-n-ok{background:#12261b;color:#86efac}
+:root[data-theme=dark] .al-note.al-n-warn{background:#2b2210;color:#fcd34d}
+:root[data-theme=dark] .al-note.al-n-danger{background:#2c1513;color:#fca5a5}
+:root[data-theme=dark] .al-sev.al-critical,:root[data-theme=dark] .al-sev.al-high{color:#fca5a5}
+:root[data-theme=dark] .al-sev.al-medium{color:#fcd34d}
 :root[data-theme=dark] .rem-fleets .fc{color:var(--ink)}
 :root[data-theme=dark] input[type=date]::-webkit-calendar-picker-indicator{filter:invert(1)}
 :root[data-theme=dark] .ic.blue{background:rgba(68,114,196,.18);color:#8db4ff}
@@ -1286,11 +1292,18 @@ function alReport(){
     if (R.Offline_fleets) R.spells = alSpells("Offline_fleets", s0, e0);
     if (R.Fuel_level_0) R.zero = alZeroDays(s0, e0);
   }
-  if (msl){ const sp = alSpeed(); R.reckless = sp.reck; R.overspeed = sp.over; }
+  if (msl){
+    const sp = alSpeed(); R.reckless = sp.reck; R.overspeed = sp.over;
+    // days of the report whose MSL overspeed is not in the "MSL Overspeed" sheet yet: Reckless and
+    // Overspeed cannot be worked out for them (shown as "not downloaded", never as 0)
+    const ovDays = new Set((DATA.overspeed || []).filter(r => r.site === siteKey()).map(r => r.date));
+    R.ovMissing = alDates().filter(d => d >= s0 && d <= e0 && !ovDays.has(d));
+    R.ovNone = R.ovMissing.length > 0 && R.ovMissing.length === alDates().filter(d => d >= s0 && d <= e0).length;
+  }
   return R;
 }
 // ---------------------------------------------------------------- the page
-const alNote = (text, kind = "info") => `<div class="al-note ${kind}">${text}</div>`;
+const alNote = (text, kind = "info") => `<div class="al-note al-n-${kind}">${text}</div>`;
 function alTable(id, head, rows, noun, sev){
   if (!rows.length) return "";
   return sortTable(id, head.map(h => `<th${h.n ? ' class="n"' : ""}>${esc(h.t || h)}</th>`).join(""),
@@ -1309,7 +1322,8 @@ function buildAlerts(){
   const card = (c, icon, label, v, foot, bad) => kpiStat(bad && v ? NV.red : c, icon, label, fmtN(v), "", foot, bad && v ? "alert" : "");
   if (R.msl){
     h += kgroups([["Alerts", NV.red, [card(NV.red, ICON.fuel, "Fuel drops", n(R.Fuel_drop), when, 1), card(NV.amber, ICON.alert, "Box open", n(R.Box_open), when),
-        card(NV.red, ICON.gauge, "Reckless", n(R.reckless), "above the reckless limit", 1), card(NV.amber, ICON.gauge, "Overspeed", n(R.overspeed), "the other overspeeds")]],
+        R.ovNone ? kpiStat(NV.slate, ICON.gauge, "Reckless", "–", "", "overspeed not downloaded yet") : card(NV.red, ICON.gauge, "Reckless", n(R.reckless), "above the reckless limit", 1),
+        R.ovNone ? kpiStat(NV.slate, ICON.gauge, "Overspeed", "–", "", "overspeed not downloaded yet") : card(NV.amber, ICON.gauge, "Overspeed", n(R.overspeed), "the other overspeeds")]],
       ["Fleet status", NV.slate, [card(NV.red, ICON.truck, "Offline", off, R.day ? "fleets offline now" : "fleets offline at some point", 1),
         card(NV.amber, ICON.fill, "Low fuel", n(R.Low_fuel), "low fuel alerts"), card(NV.red, ICON.alert, "Battery", n(R.Battery_disconnect), "disconnect alerts", 1)]]]);
   } else {
@@ -1405,10 +1419,12 @@ function alMslSections(R, sec){
       Object.entries(c).sort((a, b) => b[1] - a[1]).map(([f, n]) => [f, n, alAreaOf(f, m)]), "fleets") : p("No box open alert reported."));
   }
   const rk = R.reckless.slice().sort((a, b) => b._max - a._max);
-  h += S("Reckless Driving", rk.length ? p(`${rk.length} reckless driving incident${rk.length === 1 ? "" : "s"} across ${new Set(rk.map(alFleet)).size} fleet${new Set(rk.map(alFleet)).size === 1 ? "" : "s"}, every one listed below. These fleets exceeded their reckless driving speed limit, which is set above the ordinary speed limit for that fleet.`) +
-    alTable("alReck", ["Fleet Code", "Fleet Type", "Start Time", "Duration", {t: "Max Speed", n: 1}, {t: "Reckless Limit", n: 1}], rk.map(r => [r["Fleet Code"], r["Fleet Type"], r["Start Time"], r.Duration.trim(), r._max, r["Reckless Limit"]]), "incidents") : p("No records."));
+  const ovMiss = R.ovMissing.length ? alNote(`MSL overspeed for ${R.ovMissing.map(fmtD).join(", ")} is not downloaded yet, so Reckless Driving and Overspeed ` +
+    `${R.ovNone ? "cannot be shown" : "do not include " + (R.ovMissing.length > 1 ? "those days" : "that day")}. Run RUN_OVERSPEED.bat for MSL for ${R.ovMissing.length > 1 ? "those days" : "that day"} (RUN_ALERTS.bat does it too).`, "warn") : "";
+  h += S("Reckless Driving", ovMiss + (rk.length ? p(`${rk.length} reckless driving incident${rk.length === 1 ? "" : "s"} across ${new Set(rk.map(alFleet)).size} fleet${new Set(rk.map(alFleet)).size === 1 ? "" : "s"}, every one listed below. These fleets exceeded their reckless driving speed limit, which is set above the ordinary speed limit for that fleet.`) +
+    alTable("alReck", ["Fleet Code", "Fleet Type", "Start Time", "Duration", {t: "Max Speed", n: 1}, {t: "Reckless Limit", n: 1}], rk.map(r => [r["Fleet Code"], r["Fleet Type"], r["Start Time"], r.Duration.trim(), r._max, r["Reckless Limit"]]), "incidents") : p(R.ovNone ? "Not downloaded yet." : "No records.")));
   const ov = R.overspeed.slice().sort((a, b) => b._max - a._max);
-  h += S("Overspeed", ov.length ? alOverNote(ov).map(p).join("") + alTable("alOver", ["Fleet Code", "Fleet Type", "Start Time", "Duration", {t: "Max Speed", n: 1}, {t: "Limit", n: 1}],
+  h += S("Overspeed", R.ovNone && !ov.length ? ovMiss + p("Not downloaded yet.") : ov.length ? alOverNote(ov).map(p).join("") + alTable("alOver", ["Fleet Code", "Fleet Type", "Start Time", "Duration", {t: "Max Speed", n: 1}, {t: "Limit", n: 1}],
     ov.map(r => [r["Fleet Code"], r["Fleet Type"], r["Start Time"], r.Duration.trim(), r._max, r["Speed Limit"]]), "incidents") : p("No records."));
   if (R.Offline_fleets){
     if (R.day){
@@ -1646,6 +1662,7 @@ function alMslDoc(R, K){
     else K.p("No box open alert reported.");
   }
   K.h(sec("Reckless Driving"));
+  if (R.ovMissing.length) K.p(`Note: the MSL overspeed for ${R.ovMissing.join(", ")} was not downloaded when this report was made, so Reckless Driving and Overspeed ${R.ovNone ? "could not be worked out" : "leave out " + (R.ovMissing.length > 1 ? "those days" : "that day")}.`);
   const rk = R.reckless.slice().sort((a, b) => b._max - a._max);
   if (rk.length){
     const nf = new Set(rk.map(alFleet)).size;
