@@ -111,7 +111,7 @@ def all_sites():
 # ------------------------------------------------------------------ Google (alerts@ login from Streamlit Secrets)
 def sheet_ids():
     if DEMO_FILE:
-        return {k: k for k in json.loads(Path(DEMO_FILE).read_text()) if not k.endswith((" Fuel Drop", " Overspeed", " Overstoppage"))}
+        return {k: k for k in json.loads(Path(DEMO_FILE).read_text()) if not k.endswith((" Fuel Drop", " Overspeed", " Overstoppage", " Alerts"))}
     return dict(st.secrets.get("sheets", {}))
 
 
@@ -210,6 +210,41 @@ def _overspeed_values(site):
     return _optional_values(fid, ["Overspeed"])[0]
 
 
+def alerts_sheet_ids():
+    """Each site's "<site> Alerts" sheet (the SOW API alert reports, user 14-12-2026)."""
+    return own_sheet_ids("Alerts", "alerts_sheets")
+
+
+ALERT_TABS = ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open", "Offline_fleets", "Fuel_level_0",
+              "Low_fuel", "Fleets"]
+
+
+def _alerts_values(site):
+    """{tab: values} of the site's Alerts sheet (only the tabs it has); None = no sheet."""
+    fid = alerts_sheet_ids().get(site)
+    if not fid:
+        return None
+    if DEMO_FILE:
+        book = json.loads(Path(DEMO_FILE).read_text())[fid]
+        return {t: v for t, v in book.items() if t in ALERT_TABS}
+    s = google_session()
+    try:
+        meta = s.get(f"https://sheets.googleapis.com/v4/spreadsheets/{fid}", params={"fields": "sheets.properties.title"}).json()
+        have = [x["properties"]["title"] for x in meta.get("sheets", [])]
+        tabs = [t for t in ALERT_TABS if t in have]
+        if not tabs:
+            return {}
+        r = s.get(f"https://sheets.googleapis.com/v4/spreadsheets/{fid}/values:batchGet",
+                  params={"ranges": [f"'{t}'!A:Z" for t in tabs], "valueRenderOption": "UNFORMATTED_VALUE"})
+        if r.status_code != 200:
+            DROP_PROBLEM[fid] = f"Google answered {r.status_code}"
+            return {}
+        return {t: v.get("values", []) for t, v in zip(tabs, r.json().get("valueRanges", []))}
+    except Exception as e:
+        DROP_PROBLEM[fid] = f"{type(e).__name__}: {str(e)[:150]}"
+        return {}
+
+
 def _overstoppage_values(site):
     """Tab "Overstoppage" of the site's own "<site> Overstoppage" sheet ([] when it has none)."""
     fid = overstoppage_sheet_ids().get(site)
@@ -264,6 +299,7 @@ def site_data(site):
     drop = sr.shape_drop(sr._records(_drop_values(site)))
     over = sr.shape_overspeed(sr._records(_overspeed_values(site)))
     stops = sr.shape_overstoppage(sr._records(_overstoppage_values(site)))
+    alerts = sr.shape_alerts(_alerts_values(site))
     fuel, util, tips = (sr.shape_fuel(sr._records(fuel_v)), sr.shape_util(sr._records(util_v)), sr.shape_tips(sr._records(tips_v)))
     dates = sorted({r["date"] for r in fuel})
     if dates:
@@ -271,6 +307,10 @@ def site_data(site):
         fuel, util, tips, drop, over, stops = ([r for r in rows if r["date"] >= first] for rows in (fuel, util, tips, drop, over, stops))
     for r in fuel + util + tips + drop + over + stops:
         r["site"] = site
+    if alerts is not None:
+        alerts["site"] = site
+        if dates:          # the same newest MAX_DAYS days (alerts are a few days newer than the fuel)
+            alerts["tabs"] = {t: [r for r in rs if str(r.get("_Date", ""))[:10] >= first] for t, rs in alerts["tabs"].items()}
     fid = drop_sheet_ids().get(site)
     note = f"Fuel Drop sheet could not be read ({DROP_PROBLEM[fid]})" if fid and fid in DROP_PROBLEM else ""
     oid = overspeed_sheet_ids().get(site)
@@ -279,6 +319,8 @@ def site_data(site):
             "overspeed": over, "overspeed_note": onote,
             # None = this site has no Over Stoppage report (only KIMIN and HEMM)
             "overstop": stops if site in overstoppage_sheet_ids() else None,
+            # None = no "<site> Alerts" sheet yet
+            "alerts": alerts,
             "read_at": dt.datetime.now().strftime("%d-%m-%Y %H:%M")}
 
 
@@ -297,7 +339,7 @@ def setup_problem():
         return "The [google] part of the Secrets is missing: " + ", ".join(missing) + "."
     if not sh:
         return "The [sheets] part of the Secrets is empty (no sheet ids)."
-    unknown = [k for k in list(sh) + list(sec.get("drop_sheets", {})) + list(sec.get("overspeed_sheets", {})) + list(sec.get("overstoppage_sheets", {})) if k not in ACCESS.get("sites", {})]
+    unknown = [k for k in list(sh) + list(sec.get("drop_sheets", {})) + list(sec.get("overspeed_sheets", {})) + list(sec.get("overstoppage_sheets", {})) + list(sec.get("alerts_sheets", {})) if k not in ACCESS.get("sites", {})]
     if unknown:
         return ("These [sheets] names are not in dashboard_access.json: " + ", ".join(unknown)
                 + ". Use the site folder names, e.g. \"Lupoto(SMC)\", \"Somika 50k\".")

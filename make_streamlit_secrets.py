@@ -25,6 +25,8 @@ lines = ["[google]",
          "", "[sheets]"] + [f"{q(k)} = {q(v)}" for k, v in sorted(sheets.items()) if isinstance(v, str)]
 if reg.get("overspeed"):                   # each site's own "<site> Overspeed" sheet
     lines += ["", "[overspeed_sheets]"] + [f"{q(k)} = {q(v)}" for k, v in sorted(reg["overspeed"].items()) if isinstance(v, str)]
+if reg.get("alerts"):                      # "<site> Alerts" (the SOW API alert reports)
+    lines += ["", "[alerts_sheets]"] + [f"{q(k)} = {q(v)}" for k, v in sorted(reg["alerts"].items()) if isinstance(v, str)]
 if reg.get("overstoppage"):                # "<site> Overstoppage" (KIMIN, HEMM)
     lines += ["", "[overstoppage_sheets]"] + [f"{q(k)} = {q(v)}" for k, v in sorted(reg["overstoppage"].items()) if isinstance(v, str)]
 if reg.get("fuel_drop"):                   # each site's own "<site> Fuel Drop" sheet

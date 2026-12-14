@@ -173,3 +173,32 @@ def shape_overstoppage(rec):
                      "minutes": _num(r.get("Stopped (min)")), "on": _num(r.get("Ignition On (min)")),
                      "off": _num(r.get("Ignition Off (min)")), "geo": _text(r.get("Geofence"))})
     return rows
+
+
+# ------------------------------------------------------------------ alert reports (user 14-12-2026)
+def _alert_value(v):
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    return v
+
+
+def shape_alerts(tabs):
+    """{tab: values} of "<site> Alerts" -> {"tabs": {section: [row dicts]}, "fleets": [...], "msl": bool}.
+    Rows keep the API's own columns (the Excel download writes them back as they were);
+    "_Date" is the report day (YYYY-MM-DD)."""
+    if tabs is None:
+        return None
+    out = {"tabs": {}, "fleets": [], "msl": "Low_fuel" in tabs or "Fleets" in tabs}
+    for t, values in tabs.items():
+        rec = [{k: _alert_value(v) for k, v in r.items() if k} for r in _records(values)]
+        if t == "Fleets":
+            out["fleets"] = rec
+            continue
+        for r in rec:
+            d = r.get("_Date")
+            if isinstance(d, (int, float)):          # a date cell (serial number) -> ISO
+                r["_Date"] = (dt.date(1899, 12, 30) + dt.timedelta(days=int(d))).isoformat()
+            else:
+                r["_Date"] = str(d or "")[:10]
+        out["tabs"][t] = [r for r in rec if r["_Date"]]
+    return out

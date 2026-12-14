@@ -66,6 +66,16 @@ button,select,input{font:inherit;color:inherit}
 .ov-remarks ol{margin:0;padding-left:20px}
 .ov-details summary{cursor:pointer;font-weight:800;font-size:15px;margin:4px 0 10px}
 .ov-scroll{overflow:auto;border-radius:12px}
+.al-note{border-radius:10px;padding:10px 14px;font-weight:700;font-size:13px;margin:4px 0 12px;background:#eef1f8;color:#1f2d5a}
+.al-note.ok{background:#e3f2e8;color:#2e864b}.al-note.warn{background:#fff1cc;color:#8a5800}.al-note.danger{background:#fce5e0;color:#c0392b}
+.al-h{margin:18px 0 8px;font-size:14px;color:var(--ink)}
+.al-h:first-child{margin-top:0}
+.al-p{margin:0 0 10px;color:var(--ink-2);font-size:13.5px;line-height:1.5}
+.al-card{padding:18px 20px}
+.al-sev.al-critical,.al-sev.al-high{color:#c0392b;font-weight:800}.al-sev.al-medium{color:#8a5800;font-weight:800}
+.al-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
+.al-sum>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.al-sum b{display:block;font-size:20px;color:var(--ink)}.al-sum span{font-size:12px;color:var(--ink-3)}
 .ov-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:12px;color:var(--ink-3)}
 .ov-sort th{cursor:pointer;user-select:none;white-space:nowrap}
 .ov-sort th:hover{color:var(--ink)}
@@ -348,6 +358,12 @@ html,body{overflow:hidden}
 /* ===== dark mode: follows the computer's setting (user 08-12-2026) ===== */
 @media (prefers-color-scheme: dark){
 :root:not([data-theme=light]) .fd-none{background:#12261b;color:#86efac}
+:root:not([data-theme=light]) .al-note{background:#1b2333;color:#a9b8ff}
+:root:not([data-theme=light]) .al-note.ok{background:#12261b;color:#86efac}
+:root:not([data-theme=light]) .al-note.warn{background:#2b2210;color:#fcd34d}
+:root:not([data-theme=light]) .al-note.danger{background:#2c1513;color:#fca5a5}
+:root:not([data-theme=light]) .al-sev.al-critical,:root:not([data-theme=light]) .al-sev.al-high{color:#fca5a5}
+:root:not([data-theme=light]) .al-sev.al-medium{color:#fcd34d}
 :root:not([data-theme=light]) .ic.blue{background:rgba(68,114,196,.18);color:#8db4ff}
 :root:not([data-theme=light]) .ic.green{background:rgba(93,127,43,.22);color:#b5d98a}
 :root:not([data-theme=light]) .ic.cyan{background:rgba(2,132,199,.2);color:#7dd3fc}
@@ -423,6 +439,7 @@ html,body{overflow:hidden}
       <div class="menu-list" id="menuList" role="menu" hidden>
         <button type="button" role="menuitem" data-page="fleet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Daily Fleet Report</button>
         <button type="button" role="menuitem" data-page="overspeed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15a8 8 0 1 1 16 0"/><path d="M12 15l5-6"/><circle cx="12" cy="15" r="1"/></svg>Overspeed Report</button>
+        <button type="button" role="menuitem" data-page="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Alerts Report</button>
       </div></div>
     <div class="brandmark"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></span>SoW Fleet</div>
     <label id="sitepick" hidden>Site <select id="site"></select></label>
@@ -650,7 +667,7 @@ window.fetch = (orig => async (url, opts) => {
 })(window.fetch.bind(window));
 post = async () => ({ok: true, d: {}});
 
-let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list", view:"new", nt:"", page:"fleet", ot:"", ost:""};
+let DATA = {fuel:[], util:[], tips:[]}, state = {kind:"daily", tf:{}, remView:"list", view:"new", nt:"", page:"fleet", ot:"", ost:"", alArea:"ADMIN"};
 const CHARTS = [];
 
 // ---------------------------------------------------------------- data
@@ -678,7 +695,7 @@ const siteKey = () => DATA.site || ((DATA.sites || [])[0] || {}).key;
 const siteName = () => ((DATA.sites || []).find(s => s.key === siteKey()) || {}).name || siteKey() || "";
 // the Overspeed page also has the days after the fuel reports (overspeed is ready one day
 // later, the fuel reports four days later - user 10-12-2026)
-const siteDates = () => [...new Set(DATA.fuel.filter(r => r.site === siteKey()).map(r => r.date).concat(
+const siteDates = () => state.page === "alerts" && hasAlerts() ? alDates() : [...new Set(DATA.fuel.filter(r => r.site === siteKey()).map(r => r.date).concat(
   state.page === "overspeed" ? (DATA.overspeed || []).concat(DATA.overstop || []).filter(r => r.site === siteKey()).map(r => r.date) : []))].sort();
 
 // Daily / Weekly / Monthly fill in Start and End; any Start-End can be picked by hand
@@ -1053,7 +1070,7 @@ try{ DARK.addEventListener("change", () => { if (!$("app").hidden) render(); });
   });
   document.addEventListener("click", e => { if (!e.target.closest(".menu")) close(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
-  try{ if (!OFFLINE && localStorage.getItem("sow_page") === "overspeed") state.page = "overspeed"; }catch(err){}
+  try{ const pg = localStorage.getItem("sow_page"); if (!OFFLINE && (pg === "overspeed" || pg === "alerts")) state.page = pg; }catch(err){}
 })();
 function ovRows(){
   const site = siteKey(), s0 = $("start").value, e0 = $("end").value, sh = $("shift").value;
@@ -1138,6 +1155,612 @@ function overstopSection(n){
       <td class="n" data-v="${f.long}">${fmtHM(f.long)}</td><td>${esc(f.geo || "–")}</td></tr>`), "fleets")}</section>`;
   return h;
 }
+// ================================================================ Alerts Report (user 14-12-2026)
+// The SOW API's daily Alert Report (as the api automation's Word + Excel), from each site's
+// own "<site> Alerts" sheet (one tab per section). MSL: one report per Area of Operation,
+// its seven sections (Fuel drop, Box open, Reckless Driving, Overspeed, Offline, Low fuel,
+// Battery); Overspeed / Reckless come from the MSL Overspeed sheet + the speed limits.
+// "Download report" = the Word file, "Download Excel" = the workbook, both in the original layout.
+const AL_API = {"KIMIN": "KIMIN", "MES": "MES", "Lupoto(SMC)": "LUPOTO (SMC)", "HEMM": "SOMIKA HEMM (LUPOTO)",
+  "MSL": "CHEMBE - MSL", "Somika 50k": "SOMIKA 50K", "TSF Ponds": "TSF Ponds"};
+const AL_AREAS = [["ADMIN", "ADMIN"], ["AGRO", "AGRO"], ["H&H", "H&H Ops"]];
+const hasAlerts = () => !!(DATA.alerts && DATA.alerts.site === siteKey());
+const alMsl = () => hasAlerts() && !!DATA.alerts.msl;
+const alOn = sec => hasAlerts() && Object.prototype.hasOwnProperty.call(DATA.alerts.tabs || {}, sec);
+const alApi = () => AL_API[siteKey()] || siteName();
+const alAreaLabel = () => (AL_AREAS.find(a => a[0] === state.alArea) || AL_AREAS[0])[1];
+const alDates = () => !hasAlerts() ? [] : [...new Set(Object.entries(DATA.alerts.tabs).filter(([k]) => k !== "Fleets")
+  .flatMap(([, rs]) => rs.map(r => String(r._Date || "").slice(0, 10))).filter(Boolean))].sort();
+const alFleet = r => String(r["Fleet Code"] || r.Fleet || r.fleet || r.fleet_code || "");
+const alNum = v => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return isFinite(n) ? n : 0; };
+function alRows(sec, s0 = $("start").value, e0 = $("end").value){
+  const rs = ((DATA.alerts || {}).tabs || {})[sec] || [];
+  return rs.filter(r => { const d = String(r._Date || "").slice(0, 10);
+    return d >= s0 && d <= e0 && (!alMsl() || r._Area === state.alArea); });
+}
+// a day's live snapshot (Offline / Fuel 0) and "new since yesterday"
+function alPrevSet(sec, day){
+  const prev = isoAdd(day, -1), rs = (((DATA.alerts || {}).tabs || {})[sec] || []).filter(r => String(r._Date).slice(0, 10) === prev);
+  return new Set(rs.map(alFleet));
+}
+const alNorm = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const aooNorm = s => String(s || "").toUpperCase().trim().replace(/[^A-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+function alFleetsMap(){
+  const f = (DATA.alerts || {}).fleets || [], lim = {}, grp = {};
+  for (const r of f){
+    const rec = parseFloat(r["Reckless Limit"]), ov = parseFloat(r["Overspeed Limit"]);
+    lim[alNorm(r.Fleet)] = {code: r.Fleet, rec: isFinite(rec) ? rec : null, over: isFinite(ov) ? ov : null};
+    grp[aooNorm(r.Fleet)] = r.Group || "OTHER";
+    const lead = aooNorm(String(r.Fleet).split(" - ")[0]); if (lead && !(lead in grp)) grp[lead] = r.Group || "OTHER";
+  }
+  return {lim, grp};
+}
+const alGroupOf = (fleet, m) => m.grp[aooNorm(fleet)] || m.grp[aooNorm(String(fleet).split(" - ")[0])] || "OTHER";
+// MSL overspeed rows -> the portal's own row shape; implausible readings dropped; reckless split off
+const alPortalTime = iso => { if (!iso) return "—"; const [d, t] = String(iso).split(" "); if (!t) return iso;
+  let [h, m, s] = t.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+  return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s || 0).padStart(2, "0")} ${ap}`; };
+const alDur = min => { const m = Math.round(alNum(min)), h = Math.floor(m / 60); return h ? `${h} Hours ${m % 60} Minutes ` : `${m} Minutes `; };
+function alSpeed(){
+  const m = alFleetsMap(), s0 = $("start").value, e0 = $("end").value, site = siteKey();
+  const all = (DATA.overspeed || []).filter(r => r.site === site && r.date >= s0 && r.date <= e0)
+    .filter(r => !(alNum(r.km) < 0) && !(alNum(r.max) > 200));
+  const reck = [], over = [];
+  for (const r of all){
+    if (alGroupOf(r.fleet, m) !== state.alArea) continue;
+    const row = {"Fleet Code": r.fleet, "Fleet Type": r.type, "Start Time": alPortalTime(r.start), "Stop Time": alPortalTime(r.stop),
+      "Duration": alDur(r.minutes), "Distance": alNum(r.km), "Speed Limit": String(r.limit ?? ""), "Max Speed": String(r.max ?? ""),
+      "_Date": r.date, "_Site": alApi(), _min: alNum(r.minutes), _max: alNum(r.max)};
+    const L = m.lim[alNorm(r.fleet)];
+    if (L && L.rec != null && !(L.over != null && L.rec <= L.over) && alNum(r.max) >= L.rec) reck.push({...row, "Reckless Limit": L.rec});
+    else over.push(row);
+  }
+  return {reck, over};
+}
+// offline over a period: one row per fleet, how many days it was offline (offline_spells)
+function alSpells(sec, s0, e0){
+  const rs = alRows(sec, s0, e0), by = {}, captured = [], missing = [];
+  for (const r of rs) (by[String(r._Date).slice(0, 10)] ||= []).push(r);
+  const seen = {};
+  for (let d = s0; d <= e0; d = isoAdd(d, 1)){
+    if (!by[d]){ missing.push(d); continue; }
+    captured.push(d);
+    for (const r of by[d]){ const f = alFleet(r); if (!f) continue;
+      const lm = String(r["last message date time"] || "").slice(0, 10); (seen[f] ||= {})[d] = /^\d{4}-\d{2}-\d{2}$/.test(lm) ? lm : null; }
+  }
+  const spanEnd = isoAdd(e0, 1), dd = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+  const out = Object.entries(seen).map(([fleet, byDay]) => {
+    const runs = []; let cur = null;
+    for (const day of captured){ if (byDay[day] !== undefined){ cur = cur || day; } else if (cur){ runs.push([cur, day]); cur = null; } }
+    if (cur) runs.push([cur, null]);
+    let total = 0, prevEnd = s0;
+    for (const [first, back] of runs){
+      const lm = byDay[first]; let start = lm ? (lm < first ? lm : first) : first; if (start < s0) start = s0;
+      if (start < prevEnd) start = prevEnd;
+      const end = back || spanEnd; if (end > start){ total += dd(start, end); prevEnd = end; }
+    }
+    const since = runs.length ? byDay[runs[0][0]] : null, still = runs.length && runs.at(-1)[1] === null;
+    return {"Fleet": fleet, "Offline Since": since || "—", "Days Offline": Math.min(total, dd(s0, spanEnd)), "Spells": runs.length,
+      "Status": still ? "still offline" : "back online", "last message date time": since || ""};
+  }).sort((a, b) => b["Days Offline"] - a["Days Offline"] || (a.Fleet < b.Fleet ? -1 : 1));
+  const note = !missing.length ? "" : `Offline durations are measured from ${captured.length} daily snapshots out of ${captured.length + missing.length}. ` +
+    `No snapshot exists for ${missing.length} day(s) (${missing.slice(0, 6).join(", ")}${missing.length > 6 ? " …" : ""}), so a fleet that went offline and ` +
+    `recovered entirely within one of those days does not appear, and a recovery can be recorded up to a day late.`;
+  return {rows: out, note};
+}
+function alZeroDays(s0, e0){
+  const rs = alRows("Fuel_level_0", s0, e0), seen = {};
+  for (const r of rs){ const f = alFleet(r); if (f) (seen[f] ||= new Set()).add(String(r._Date).slice(0, 10)); }
+  return Object.entries(seen).map(([f, ds]) => { const a = [...ds].sort();
+    return {"Fleet": f, "Days at 0 L": a.length, "First Seen": a[0], "Last Seen": a.at(-1)}; })
+    .sort((a, b) => b["Days at 0 L"] - a["Days at 0 L"] || (a.Fleet < b.Fleet ? -1 : 1));
+}
+const alRisk = l => l >= 20 ? "CRITICAL" : l >= 10 ? "HIGH" : "MEDIUM";
+function alAction(last, today){
+  if (!last) return ["HIGH", "Schedule field inspection"];
+  const d = String(last).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return ["HIGH", "Schedule field inspection"];
+  const days = Math.round((new Date(today) - new Date(d)) / 864e5);
+  return days >= 30 ? ["CRITICAL", "Escalate to fleet manager; physical inspection required"] : days >= 7 ? ["HIGH", "Schedule field inspection"]
+    : ["MEDIUM", "Monitor — verify connectivity"];
+}
+function alLowPivot(lf){
+  const agg = {};
+  for (const r of lf){ const a = (agg[r.fleet || "?"] ||= {n: 0, l: [], d: []}); a.n++; const v = parseFloat(r.litres); if (isFinite(v)) a.l.push(v); if (r.datetime) a.d.push(r.datetime); }
+  const m = alFleetsMap();
+  return Object.entries(agg).sort((a, b) => b[1].n - a[1].n).map(([f, a]) => [f, a.n, a.l.length ? Math.max(...a.l).toFixed(1) : "—",
+    a.l.length ? Math.min(...a.l).toFixed(1) : "—", a.d[0] || "—", a.d.at(-1) || "—", alAreaOf(f, m) || "—"]);
+}
+function alAreaOf(fleet, m){ const f = ((DATA.alerts || {}).fleets || []).find(x => aooNorm(x.Fleet) === aooNorm(fleet) ||
+  aooNorm(String(x.Fleet).split(" - ")[0]) === aooNorm(String(fleet).split(" - ")[0])); return f ? f.Area : ""; }
+// ---------------------------------------------------------------- everything one report holds
+function alReport(){
+  const s0 = $("start").value, e0 = $("end").value, day = s0 === e0, msl = alMsl();
+  const R = {s0, e0, day, msl, api: alApi(), area: msl ? alAreaLabel() : ""};
+  for (const k of ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open", "Offline_fleets", "Fuel_level_0", "Low_fuel"]) R[k] = alOn(k) ? alRows(k) : null;
+  if (day){
+    for (const k of ["Offline_fleets", "Fuel_level_0"]) if (R[k]){
+      const prev = alPrevSet(k, e0), anyPrev = prev.size > 0 || (((DATA.alerts.tabs[k]) || []).some(r => String(r._Date).slice(0, 10) === isoAdd(e0, -1)));
+      R[k + "_prev"] = anyPrev; R[k + "_NEW"] = R[k].filter(r => !prev.has(alFleet(r)));
+    }
+  } else {
+    if (R.Offline_fleets) R.spells = alSpells("Offline_fleets", s0, e0);
+    if (R.Fuel_level_0) R.zero = alZeroDays(s0, e0);
+  }
+  if (msl){ const sp = alSpeed(); R.reckless = sp.reck; R.overspeed = sp.over; }
+  return R;
+}
+// ---------------------------------------------------------------- the page
+const alNote = (text, kind = "info") => `<div class="al-note ${kind}">${text}</div>`;
+function alTable(id, head, rows, noun, sev){
+  if (!rows.length) return "";
+  return sortTable(id, head.map(h => `<th${h.n ? ' class="n"' : ""}>${esc(h.t || h)}</th>`).join(""),
+    rows.map(r => `<tr>${r.map((c, i) => { const v = c == null || c === "" ? "—" : c, h = head[i] || {};
+      const cls = [h.n ? "n" : "", sev === i ? "al-sev al-" + String(v).toLowerCase() : ""].filter(Boolean).join(" ");
+      return `<td${cls ? ` class="${cls}"` : ""}${h.n ? ` data-v="${alNum(v)}"` : ""}>${esc(String(v))}</td>`; }).join("")}</tr>`), noun);
+}
+function buildAlerts(){
+  if (!hasAlerts()) return `<div class="nv"><section class="card"><div class="fd-none">No alert reports for this site yet. They appear after RUN_ALERTS.bat or IMPORT_ALERTS_HISTORY.bat has written its "${esc(siteName())} Alerts" sheet.</div></section></div>`;
+  const R = alReport(), n = (a) => (a || []).length;
+  let h = `<div class="nv">`;
+  if (R.msl) h += `<div class="chips" role="group" aria-label="Area of Operation"><span class="chip-total">Area of Operation</span>` +
+    AL_AREAS.map(([g, l]) => `<button type="button" class="chip" data-alarea="${g}" aria-pressed="${g === state.alArea}">${l}</button>`).join("") + `</div>`;
+  const when = R.day ? "on this day" : "in these days";
+  const off = R.day ? n(R.Offline_fleets) : n((R.spells || {}).rows), zero = R.day ? n(R.Fuel_level_0) : n(R.zero);
+  const card = (c, icon, label, v, foot, bad) => kpiStat(bad && v ? NV.red : c, icon, label, fmtN(v), "", foot, bad && v ? "alert" : "");
+  if (R.msl){
+    h += kgroups([["Alerts", NV.red, [card(NV.red, ICON.fuel, "Fuel drops", n(R.Fuel_drop), when, 1), card(NV.amber, ICON.alert, "Box open", n(R.Box_open), when),
+        card(NV.red, ICON.gauge, "Reckless", n(R.reckless), "above the reckless limit", 1), card(NV.amber, ICON.gauge, "Overspeed", n(R.overspeed), "the other overspeeds")]],
+      ["Fleet status", NV.slate, [card(NV.red, ICON.truck, "Offline", off, R.day ? "fleets offline now" : "fleets offline at some point", 1),
+        card(NV.amber, ICON.fill, "Low fuel", n(R.Low_fuel), "low fuel alerts"), card(NV.red, ICON.alert, "Battery", n(R.Battery_disconnect), "disconnect alerts", 1)]]]);
+  } else {
+    const a = [], b = [];
+    if (R.Fuel_drop) a.push(card(NV.red, ICON.fuel, "Fuel drops", n(R.Fuel_drop), when, 1));
+    if (R.Dispense_V2) a.push(card(NV.teal, ICON.fill, "Fuel dispensed", Math.round(R.Dispense_V2.reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0)), `${fmtN(n(R.Dispense_V2))} dispense(s), litres`));
+    if (R.Battery_disconnect) a.push(card(NV.red, ICON.alert, "Battery disc.", n(R.Battery_disconnect), when, 1));
+    if (R.Box_open) a.push(card(NV.amber, ICON.alert, "Box open", n(R.Box_open), when));
+    if (R.Offline_fleets) b.push(card(NV.red, ICON.truck, "Offline", off, R.day ? `${fmtN(n(R.Offline_fleets_NEW))} new since yesterday` : "fleets offline at some point", 1));
+    if (R.Fuel_level_0) b.push(card(NV.amber, ICON.fuel, "Fuel zero", zero, R.day ? "online fleets at 0 L" : "fleets at 0 L on a day"));
+    h += kgroups([["Alerts", NV.red, a], ["Fleet status", NV.slate, b]]);
+  }
+  if (!R.day){                                      // weekly / monthly: the alerts day by day
+    const days = []; for (let d = R.s0; d <= R.e0; d = isoAdd(d, 1)) days.push(d);
+    const S = [];
+    const add = (name, colour, rows, key = r => String(r._Date).slice(0, 10)) => rows && S.push({name, colour, values: days.map(d => rows.filter(r => key(r) === d).length)});
+    add("Fuel drops", "#d92d20", R.Fuel_drop); add("Battery", "#7048e8", R.Battery_disconnect); add("Box open", "#f79009", R.Box_open);
+    if (R.msl){ add("Reckless", "#b42318", R.reckless); add("Overspeed", "#3b5bdb", R.overspeed); add("Low fuel", "#0f9f8f", R.Low_fuel); }
+    add("Offline", "#475467", R.Offline_fleets);
+    const opt = fdDays(days.map(d => d.slice(8) + "-" + d.slice(5, 7)), S.filter(x => x.values.some(Boolean) || x.name === "Offline"));
+    opt.tooltip = {trigger: "axis", valueFormatter: v => fmtN(v, 0)};
+    h += `<div class="grid">${nCard("Alerts day by day", "How many alerts each day (Offline = fleets offline that day).", opt).replace('class="ncard ', 'class="ncard span3 ')}</div>`;
+  }
+  const sec = (num, title, body) => `<div class="sec"><h2>${num}${String(num).includes(".") ? "" : "."} ${esc(title)}</h2></div><section class="card al-card">${body}</section>`;
+  if (R.msl) h += alMslSections(R, sec); else h += alStdSections(R, sec);
+  return h + `</div>`;
+}
+function alStdSections(R, sec){
+  let h = "";
+  if (R.Fuel_drop || R.Dispense_V2){
+    let b = "";
+    if (R.Fuel_drop) b += R.Fuel_drop.length ? alNote(`⚠ ${R.Fuel_drop.length} fuel drop event(s) detected.`, "warn") +
+      alTable("alDrop", ["Fleet", "Type", "Date", "Time", {t: "Drop (L)", n: 1}, "Risk", "Ign", "Driver"],
+        R.Fuel_drop.map(d => [d["Fleet Code"], d["Fleet Type"], d._Date, d.Time, d["Fuel Drop"], alRisk(alNum(d["Fuel Drop"])), d.Ignition, d.Driver]), "drops", 5)
+      : alNote("✔ No fuel drop events detected.", "ok");
+    if (R.Dispense_V2){
+      const tot = R.Dispense_V2.reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0), misc = R.Dispense_V2.filter(r => !r["Tag Number"]).reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0);
+      b += `<h4 class="al-h">Fuel Dispensing Summary</h4><div class="al-sum"><div><b>${fmtN(tot, 2)}</b><span>Total dispensed (L)</span></div><div><b>${fmtN(misc, 2)}</b><span>Misc. tagged (L)</span></div><div><b>${fmtN(tot ? misc / tot * 100 : 0, 1)}%</b><span>Misc. tagged (%)</span></div></div>`;
+    }
+    h += sec(1, "Fuel Monitoring", b);
+  }
+  if (R.Battery_disconnect || R.Box_open){
+    let b = "";
+    for (const [k, label, id] of [["Battery_disconnect", "Battery Disconnect", "alBat"], ["Box_open", "Box Open", "alBox"]]){
+      const rs = R[k]; if (!rs) continue;
+      b += `<h4 class="al-h">${label}</h4>` + (rs.length ? alNote(`● ${rs.length} ${label.toLowerCase()} event(s).`, "danger") +
+        alTable(id, ["Fleet", "Type", "Date", "Time", "Area", "Geofence"], rs.map(r => [r["Fleet Code"], r["Fleet Type"], r._Date, r.Time, r["Area Of Operation"], r.Geofence]), "events")
+        : alNote(`✔ No ${label.toLowerCase()} events.`, "ok"));
+    }
+    h += sec(3, "Tampering & Security", b);
+  }
+  if (R.Offline_fleets || R.Fuel_level_0){
+    let b = "";
+    if (R.day){
+      if (R.Offline_fleets){
+        const o = R.Offline_fleets, nw = R.Offline_fleets_NEW, row = x => { const [p, a] = alAction(x["last message date time"], R.e0); return [alFleet(x), x["last message date time"], p, a]; };
+        b += o.length ? alNote(`Total offline: ${o.length} (${nw.length} new since yesterday).`, "danger") +
+          alTable("alOff", ["Fleet", "Last Message", "Priority", "Recommended Action"], o.map(row), "fleets", 2) +
+          (R.Offline_fleets_prev && nw.length ? `<h4 class="al-h">Newly Offline Since Yesterday</h4>` + alTable("alOffNew", ["Fleet", "Last Message", "Priority", "Recommended Action"], nw.map(row), "fleets", 2) : "")
+          : alNote("✔ All fleets online.", "ok");
+      }
+      if (R.Fuel_level_0){
+        const z = R.Fuel_level_0;
+        b += `<h4 class="al-h">Fuel Level 0</h4>` + (z.length ? alNote(`⚠ ${z.length} online fleet(s) at 0 L (${R.Fuel_level_0_NEW.length} new since yesterday).`, "warn") +
+          alTable("alZero", ["Fleet", "Connectivity", "Fuel Status"], z.map(x => [alFleet(x), "Online", "0 L — Attention Required"]), "fleets") : alNote("✔ No fleets reporting 0 L fuel.", "ok"));
+      }
+    } else {
+      if (R.Offline_fleets){
+        const sp = R.spells.rows, days = sp.reduce((t, r) => t + r["Days Offline"], 0), still = sp.filter(r => r.Status === "still offline").length;
+        b += `<h4 class="al-h">Offline Fleets</h4>` + (sp.length ? alNote(`${sp.length} fleet(s) were offline at some point, for ${fmtN(days)} fleet-day(s) in total. ${still} ${still === 1 ? "is" : "are"} still offline at the end of the period.`, "danger") +
+          (R.spells.note ? alNote(esc(R.spells.note)) : "") + alTable("alSpell", ["Fleet", "Offline Since", {t: "Days Offline", n: 1}, {t: "Spells", n: 1}, "Status"], sp.map(r => [r.Fleet, r["Offline Since"], r["Days Offline"], r.Spells, r.Status]), "fleets")
+          : alNote("✔ No fleet was offline at any point this period.", "ok"));
+      }
+      if (R.Fuel_level_0){
+        const z = R.zero;
+        b += `<h4 class="al-h">Fuel Level 0</h4>` + (z.length ? alNote(`⚠ ${z.length} fleet(s) reported an empty tank on at least one day, ${fmtN(z.reduce((t, r) => t + r["Days at 0 L"], 0))} fleet-day(s) in total.`, "warn") +
+          alTable("alZeroD", ["Fleet", {t: "Days at 0 L", n: 1}, "First Seen", "Last Seen"], z.map(r => [r.Fleet, r["Days at 0 L"], r["First Seen"], r["Last Seen"]]), "fleets") : alNote("✔ No fleet reported 0 L fuel this period.", "ok"));
+      }
+    }
+    h += sec(4, "Fleet Status", b);
+  }
+  return h;
+}
+function alMslSections(R, sec){
+  let h = "", k = 0;
+  const S = (title, body) => sec("1." + (++k), title, body);
+  const p = t => `<p class="al-p">${t}</p>`;
+  if (R.Fuel_drop) h += S("Suspected Fuel drop", R.Fuel_drop.length ? alTable("alDrop", ["Site", "Area", "Fleet Code", "Fleet Type", "Date Time", "Ignition", {t: "Fuel Drop", n: 1}],
+    R.Fuel_drop.map(r => [r.Site, r["Area Of Operation Master"], r["Fleet Code"], r["Fleet Type"], `${r.Date || ""} ${r.Time || ""}`.trim(), r.Ignition, r["Fuel Drop"]]), "drops") : p("No records."));
+  if (R.Box_open){
+    const c = {}; R.Box_open.forEach(r => c[alFleet(r) || "?"] = (c[alFleet(r) || "?"] || 0) + 1); const m = alFleetsMap();
+    h += S("Box open", R.Box_open.length ? alTable("alBox", ["Fleet Code", {t: "Fleet Count", n: 1}, "Area of operation"],
+      Object.entries(c).sort((a, b) => b[1] - a[1]).map(([f, n]) => [f, n, alAreaOf(f, m)]), "fleets") : p("No box open alert reported."));
+  }
+  const rk = R.reckless.slice().sort((a, b) => b._max - a._max);
+  h += S("Reckless Driving", rk.length ? p(`${rk.length} reckless driving incident${rk.length === 1 ? "" : "s"} across ${new Set(rk.map(alFleet)).size} fleet${new Set(rk.map(alFleet)).size === 1 ? "" : "s"}, every one listed below. These fleets exceeded their reckless driving speed limit, which is set above the ordinary speed limit for that fleet.`) +
+    alTable("alReck", ["Fleet Code", "Fleet Type", "Start Time", "Duration", {t: "Max Speed", n: 1}, {t: "Reckless Limit", n: 1}], rk.map(r => [r["Fleet Code"], r["Fleet Type"], r["Start Time"], r.Duration.trim(), r._max, r["Reckless Limit"]]), "incidents") : p("No records."));
+  const ov = R.overspeed.slice().sort((a, b) => b._max - a._max);
+  h += S("Overspeed", ov.length ? alOverNote(ov).map(p).join("") + alTable("alOver", ["Fleet Code", "Fleet Type", "Start Time", "Duration", {t: "Max Speed", n: 1}, {t: "Limit", n: 1}],
+    ov.map(r => [r["Fleet Code"], r["Fleet Type"], r["Start Time"], r.Duration.trim(), r._max, r["Speed Limit"]]), "incidents") : p("No records."));
+  if (R.Offline_fleets){
+    if (R.day){
+      const o = R.Offline_fleets, nw = R.Offline_fleets_NEW;
+      h += S("Offline fleets", p(`Total offline fleets: ${o.length}`) + p(`New offline fleets: ${nw.length}`) +
+        p("These fleets are offline and the list of fleet code with their last message and reason is given below: (Note: Contains only fleets not in the previous list)") +
+        (nw.length ? alTable("alOffNew", ["Fleet", "Last Message", "Reason"], nw.map(x => [alFleet(x), x["last message date time"], x.Reason || "Offline"]), "fleets") : p("No new offline fleets.")) +
+        (o.length ? `<h4 class="al-h">All offline fleets</h4>` + alTable("alOff", ["Fleet", "Last Message", "Reason"], o.map(x => [alFleet(x), x["last message date time"], x.Reason || "Offline"]), "fleets") : ""));
+    } else {
+      const sp = R.spells.rows, days = sp.reduce((t, r) => t + r["Days Offline"], 0), still = sp.filter(r => r.Status === "still offline").length;
+      h += S("Offline fleets", sp.length ? p(`${sp.length} fleet(s) were offline at some point, for ${fmtN(days)} fleet-day(s) in total. ${still} of them ${still === 1 ? "is" : "are"} still offline at the end of the period.`) +
+        (R.spells.note ? p(esc(R.spells.note)) : "") + alTable("alSpell", ["Fleet", "Offline Since", {t: "Days Offline", n: 1}, {t: "Spells", n: 1}, "Status"], sp.map(r => [r.Fleet, r["Offline Since"], r["Days Offline"], r.Spells, r.Status]), "fleets") : p("No fleet was offline in these days."));
+    }
+  }
+  if (R.Low_fuel) h += S("Low Fuel Alerts", R.Low_fuel.length ? p("Below mentioned fleets are having low / no fuel.") + alTable("alLow",
+    ["Fleet code", {t: "Count of Fleet code", n: 1}, {t: "Max of Fuel in Liter", n: 1}, {t: "Min of Fuel in Liter", n: 1}, "Date Time first", "Date Time last", "Area of operation"], alLowPivot(R.Low_fuel), "fleets") : p("No records."));
+  if (R.Battery_disconnect) h += S("Battery disconnect", R.Battery_disconnect.length ? p("These fleets are observed to have sent an alert for battery disconnect and the details about that is given below:") +
+    alTable("alBat", ["Fleet Code", "Fleet Type", "Date Time", "Area Of Operation", "Geofence"], R.Battery_disconnect.map(r => [r["Fleet Code"], r["Fleet Type"], `${r.Date || ""} ${r.Time || ""}`.trim(), r["Area Of Operation"], r.Geofence]), "events") : p("No battery disconnect alert reported."));
+  return h;
+}
+function alOverNote(ov){
+  const fleets = new Set(ov.map(alFleet)), mins = ov.reduce((t, r) => t + r._min, 0), w = ov[0], out = [];
+  out.push(`There ${ov.length === 1 ? "was" : "were"} ${ov.length} overspeed incident${ov.length === 1 ? "" : "s"} across ${fleets.size} fleet${fleets.size === 1 ? "" : "s"}, totalling ${+mins.toFixed(2)} minutes above the limit. The highest speed recorded was ${w._max} Km/h by ${w["Fleet Code"]}, against a limit of ${String(w["Speed Limit"] || "—").trim()} Km/h.`);
+  const bt = {}; ov.forEach(r => bt[r["Fleet Type"] || "Unknown"] = (bt[r["Fleet Type"] || "Unknown"] || 0) + 1);
+  const types = Object.entries(bt).sort((a, b) => b[1] - a[1]);
+  if (types.length > 1){ const [t, c] = types[0], tf = new Set(ov.filter(r => (r["Fleet Type"] || "Unknown") === t).map(alFleet)).size;
+    out.push(`${t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()}s ${c * 2 > ov.length ? "account for most of it" : "are the largest group"}: ${c} incident${c === 1 ? "" : "s"} across ${tf} fleet${tf === 1 ? "" : "s"}.`); }
+  return out;
+}
+document.addEventListener("click", e => { const c = e.target.closest("[data-alarea]"); if (!c) return; state.alArea = c.dataset.alarea; render(); });
+
+// ---------------------------------------------------------------- Word file, as the api automation's docx_report / msl_report
+let _docxJs = null;
+function loadDocxJs(){
+  if (window.docx) return Promise.resolve();
+  return _docxJs ||= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js";
+    s.onload = ok; s.onerror = () => { _docxJs = null; fail(new Error("The Word library could not be loaded (internet?)")); };
+    document.head.appendChild(s);
+  });
+}
+const AC = {NAVY: "1F2D5A", TEAL: "0E7C86", ORANGE: "E69C00", RED: "C0392B", GREEN: "2E864B", AMBER: "8A5800", WHITE: "FFFFFF",
+  LT: "EEF1F8", LTGRN: "E3F2E8", LTRED: "FCE5E0", LTAMB: "FFF1CC", GREY: "6E7383"};
+function alDocKit(){
+  const D = window.docx, NONE = {style: D.BorderStyle.NONE, size: 0, color: "FFFFFF"};
+  const noB = {top: NONE, bottom: NONE, left: NONE, right: NONE, insideHorizontal: NONE, insideVertical: NONE};
+  const LINE = {style: D.BorderStyle.SINGLE, size: 4, color: "000000"};
+  const grid = {top: LINE, bottom: LINE, left: LINE, right: LINE, insideHorizontal: LINE, insideVertical: LINE};
+  const dxa = w => Math.round(w * 1440);
+  const run = (text, o = {}) => new D.TextRun({text: String(text ?? ""), bold: !!o.bold, size: (o.size || 11) * 2, color: o.color, font: o.font === false ? undefined : "Calibri"});
+  // spacing as python-docx's template: 10 pt after, 1.15 lines; "Table Grid" cells 0 after, single lines
+  const para = (text, o = {}) => new D.Paragraph({children: [run(text, o)], alignment: o.center ? D.AlignmentType.CENTER : undefined,
+    spacing: o.tight ? {after: 0, line: 240, lineRule: D.LineRuleType.AUTO} : {after: 200, line: 276, lineRule: D.LineRuleType.AUTO}});
+  // python-docx writes an EVEN grid (the 6" text width / columns) and the widths asked for on each cell
+  const evenGrid = n => Array(n).fill(Math.round(8640 / n));
+  const MAR = {top: 0, bottom: 0, left: 108, right: 108};
+  const cell = (text, o = {}) => new D.TableCell({width: {size: dxa(o.w), type: D.WidthType.DXA},
+    shading: o.fill ? {type: D.ShadingType.CLEAR, color: "auto", fill: o.fill} : undefined,
+    children: [para(text, {bold: o.bold, size: o.size || 9, color: o.color, center: o.center, tight: o.tight})]});
+  const K = {
+    D, out: [],
+    title(lines){ lines.forEach(([t, o]) => this.out.push(para(t, {...o, font: false}))); },
+    heading(text, color = AC.NAVY, size = 13){
+      this.out.push(new D.Paragraph({spacing: {before: 200, after: 120, line: 276, lineRule: D.LineRuleType.AUTO},
+        border: {bottom: {style: D.BorderStyle.SINGLE, size: size >= 13 ? 8 : 4, space: 6, color: "FFC807"}},
+        children: [run(text, {bold: true, size, color})]}));
+    },
+    h(text, size = 12){ this.out.push(para(text, {bold: true, size, color: AC.NAVY})); },
+    p(text, size = 10){ this.out.push(para(text, {size})); },
+    note(text, kind = "info"){
+      const fill = {info: AC.LT, ok: AC.LTGRN, warn: AC.LTAMB, danger: AC.LTRED}[kind] || AC.LT;
+      const fg = {info: AC.NAVY, ok: AC.GREEN, warn: AC.AMBER, danger: AC.RED}[kind] || AC.NAVY;
+      this.out.push(new D.Table({alignment: D.AlignmentType.CENTER, layout: D.TableLayoutType.FIXED, borders: noB, margins: MAR, columnWidths: evenGrid(1),
+        rows: [new D.TableRow({children: [cell(text, {w: 7, bold: true, color: fg, size: 9, fill})]})]}));
+    },
+    kpis(pairs){
+      if (!pairs.length) return;
+      const w = 7 / pairs.length, fill = s => ({ok: AC.GREEN, warn: AC.ORANGE, danger: AC.RED, info: AC.NAVY})[s] || AC.NAVY;
+      this.out.push(new D.Table({alignment: D.AlignmentType.CENTER, layout: D.TableLayoutType.FIXED, borders: noB, margins: MAR, columnWidths: evenGrid(pairs.length),
+        rows: [new D.TableRow({children: pairs.map(([, v, s]) => cell(String(v), {w, bold: true, color: AC.WHITE, size: 18, center: true, fill: fill(s)}))}),
+               new D.TableRow({children: pairs.map(([l, , s]) => cell(l.toUpperCase(), {w, color: AC.WHITE, size: 7, center: true, fill: fill(s)}))})]}));
+    },
+    table(headers, rows, widths, headerFill = AC.NAVY, sevCol = null){
+      const sevColour = v => { const s = String(v).toUpperCase(); return s === "CRITICAL" || s === "HIGH" ? AC.RED : s === "MEDIUM" ? AC.AMBER : undefined; };
+      this.out.push(new D.Table({alignment: D.AlignmentType.CENTER, layout: D.TableLayoutType.FIXED, borders: grid, margins: MAR, columnWidths: evenGrid(widths.length),
+        rows: [new D.TableRow({children: headers.map((h, i) => cell(h, {w: widths[i], bold: true, color: AC.WHITE, center: true, fill: headerFill, tight: true}))}),
+          ...rows.map(r => new D.TableRow({children: r.map((v, i) => cell(v == null || v === "" ? "—" : v,
+            {w: widths[i], tight: true, color: sevCol === i ? sevColour(v) : undefined, bold: sevCol === i}))}))]}));
+    },
+    async blob(){
+      const doc = new D.Document({styles: {default: {document: {run: {font: "Cambria", size: 22}, paragraph: {spacing: {after: 200, line: 276}}}}},
+        sections: [{properties: {page: {size: {width: 12240, height: 15840}, margin: {top: 1440, right: 1800, bottom: 1440, left: 1800, header: 720, footer: 720}}},
+          children: this.out.length ? this.out : [para("")]}]});
+      return D.Packer.toBlob(doc);
+    }
+  };
+  return K;
+}
+async function alDownloadDocx(){
+  const b = $("download"), t = b.textContent;
+  b.disabled = true; b.textContent = "Making report ...";
+  try{
+    if (!hasAlerts() || !period().length && !alDates().length) return;
+    await loadDocxJs();
+    const R = alReport(), K = alDocKit();
+    if (R.msl) alMslDoc(R, K); else alStdDoc(R, K);
+    const span = R.day ? R.e0 : `${R.s0} to ${R.e0}`;
+    saveFile(R.msl ? `MSL_${R.area.replace(/[^A-Za-z0-9]+/g, "_")}_${span}.docx` : `${siteName()} alert_${span}.docx`, await K.blob());
+  }catch(e){ alert("The Word file could not be made: " + e.message); }
+  finally{ b.disabled = false; b.textContent = t; }
+}
+function alStdDoc(R, K){
+  const kind = R.day ? "" : (state.kind === "monthly" ? "Monthly" : "Weekly");
+  const span = R.day ? R.e0 : `${R.s0} → ${R.e0}`;
+  K.title([["FLEET MONITORING", {bold: true, size: 11, color: AC.GREY}], [kind ? `${kind} Alert Report` : "Daily Alert Report", {bold: true, size: 20, color: AC.NAVY}],
+    [`${R.api}  ·  ${span}`, {size: 11, color: AC.GREY}]]);
+  const pairs = [];
+  if (R.Fuel_drop) pairs.push(["Fuel Drops", R.Fuel_drop.length, R.Fuel_drop.length ? "danger" : "ok"]);
+  if (R.Battery_disconnect) pairs.push(["Battery Disc.", R.Battery_disconnect.length, R.Battery_disconnect.length ? "danger" : "ok"]);
+  if (R.Offline_fleets){ const n = R.day ? R.Offline_fleets.length : R.spells.rows.length; pairs.push(["Offline", n, n ? "danger" : "ok"]); }
+  if (R.Fuel_level_0){ const n = R.day ? R.Fuel_level_0.length : R.zero.length; pairs.push(["Fuel Zero", n, n ? "warn" : "ok"]); }
+  K.kpis(pairs);
+  if (R.Fuel_drop || R.Dispense_V2){
+    K.heading("1.  Fuel Monitoring", AC.TEAL);
+    if (R.Fuel_drop){
+      if (R.Fuel_drop.length){
+        K.note(`⚠  ${R.Fuel_drop.length} fuel drop event(s) detected.`, "warn");
+        K.table(["Fleet", "Type", "Date", "Time", "Drop(L)", "Risk", "Ign", "Driver"], R.Fuel_drop.map(d => [d["Fleet Code"], d["Fleet Type"], d._Date, d.Time,
+          d["Fuel Drop"], alRisk(alNum(d["Fuel Drop"])), d.Ignition, d.Driver || "—"]), [0.9, 0.9, 0.9, 0.6, 0.7, 0.8, 0.5, 0.9], AC.RED, 5);
+      } else K.note("✔  No fuel drop events detected.", "ok");
+    }
+    if (R.Dispense_V2){
+      const tot = R.Dispense_V2.reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0), misc = R.Dispense_V2.filter(r => !r["Tag Number"]).reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0);
+      K.heading("1.2  Fuel Dispensing Summary", AC.NAVY, 11);
+      K.table(["Total Dispensed (L)", "Misc. Tagged (L)", "Misc. Tagged (%)"], [[tot.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}), misc.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}), `${(tot ? misc / tot * 100 : 0).toFixed(1)}%`]], [2.3, 2.3, 2.3], AC.TEAL);
+    }
+  }
+  if (R.Battery_disconnect || R.Box_open){
+    K.heading("3.  Tampering & Security", AC.RED);
+    for (const [k, label] of [["Battery_disconnect", "Battery Disconnect"], ["Box_open", "Box Open"]]){
+      const rs = R[k]; if (!rs) continue;
+      if (rs.length){
+        K.note(`●  ${rs.length} ${label.toLowerCase()} event(s).`, "danger");
+        K.table(["Fleet", "Type", "Date", "Time", "Area", "Geofence"], rs.map(r => [r["Fleet Code"], r["Fleet Type"] || "—", r._Date, r.Time, r["Area Of Operation"] || "—", r.Geofence || "—"]),
+          [1.1, 1.1, 1.0, 0.7, 1.5, 1.5]);
+      } else K.note(`✔  No ${label.toLowerCase()} events.`, "ok");
+    }
+  }
+  if (R.Offline_fleets || R.Fuel_level_0){
+    K.heading("4.  Fleet Status", AC.RED);
+    if (R.day){
+      if (R.Offline_fleets){
+        const o = R.Offline_fleets, nw = R.Offline_fleets_NEW, row = x => { const [p, a] = alAction(x["last message date time"], R.e0); return [alFleet(x), x["last message date time"], p, a]; };
+        if (o.length){
+          K.note(`Total offline: ${o.length} (${nw.length} new since yesterday).`, "danger");
+          K.table(["Fleet", "Last Message", "Priority", "Recommended Action"], o.map(row), [1.4, 1.9, 1.0, 2.6], AC.NAVY, 2);
+          if (R.Offline_fleets_prev && nw.length){
+            K.heading("4.1  Newly Offline Since Yesterday", AC.AMBER, 11);
+            K.table(["Fleet", "Last Message", "Priority", "Recommended Action"], nw.map(row), [1.4, 1.9, 1.0, 2.6], AC.ORANGE, 2);
+          }
+        } else K.note("✔  All fleets online.", "ok");
+      }
+      if (R.Fuel_level_0){
+        const z = R.Fuel_level_0;
+        if (z.length){
+          K.note(`⚠  ${z.length} online fleet(s) at 0 L (${R.Fuel_level_0_NEW.length} new since yesterday).`, "warn");
+          K.table(["Fleet", "Connectivity", "Fuel Status"], z.map(f => [alFleet(f), "Online", "0 L — Attention Required"]), [2.3, 2.3, 2.3]);
+        } else K.note("✔  No fleets reporting 0 L fuel.", "ok");
+      }
+    } else {
+      if (R.Offline_fleets){
+        const sp = R.spells.rows; K.heading("4.1  Offline Fleets", AC.NAVY, 11);
+        if (sp.length){
+          const days = sp.reduce((t, r) => t + r["Days Offline"], 0), still = sp.filter(r => r.Status === "still offline").length;
+          K.note(`${sp.length} fleet(s) were offline at some point, for ${days.toLocaleString("en-US")} fleet-day(s) in total. ${still} ${still === 1 ? "is" : "are"} still offline at the end of the period.`, "danger");
+          if (R.spells.note) K.note(R.spells.note, "info");
+          K.table(["Fleet", "Offline Since", "Days Offline", "Spells", "Status"], sp.map(r => [r.Fleet, r["Offline Since"], r["Days Offline"], r.Spells, r.Status]), [2.0, 1.2, 0.9, 0.6, 1.1]);
+        } else if (R.spells.note) K.note(R.spells.note, "info"); else K.note("✔  No fleet was offline at any point this period.", "ok");
+      }
+      if (R.Fuel_level_0){
+        const z = R.zero; K.heading("4.2  Fuel Level 0", AC.NAVY, 11);
+        if (z.length){
+          K.note(`⚠  ${z.length} fleet(s) reported an empty tank on at least one day, ${z.reduce((t, r) => t + r["Days at 0 L"], 0).toLocaleString("en-US")} fleet-day(s) in total.`, "warn");
+          K.table(["Fleet", "Days at 0 L", "First Seen", "Last Seen"], z.map(r => [r.Fleet, r["Days at 0 L"], r["First Seen"], r["Last Seen"]]), [2.2, 1.1, 1.3, 1.3]);
+        } else K.note("✔  No fleet reported 0 L fuel this period.", "ok");
+      }
+    }
+  }
+}
+function alMslDoc(R, K){
+  const kind = R.day ? "Daily" : (state.kind === "monthly" ? "Monthly" : "Weekly");
+  const dmyD = iso => iso.split("-").reverse().join("-");
+  const when = R.day ? R.e0 : `${R.s0} → ${R.e0}`, whenLong = R.day ? dmyD(R.e0) : `${dmyD(R.s0)} → ${dmyD(R.e0)}`;
+  K.title([["MSL FLEET MONITORING", {bold: true, size: 11, color: AC.GREY}], [`${kind} ${R.area} Alerts Report`, {bold: true, size: 20, color: AC.NAVY}],
+    [`${R.api}  ·  Area of Operation: ${R.area}  ·  ${when}`, {size: 11, color: AC.GREY}]]);
+  const offN = R.day ? (R.Offline_fleets || []).length : ((R.spells || {}).rows || []).length;
+  const pairs = [["Fuel Drops", (R.Fuel_drop || []).length, "danger"], ["Box Open", (R.Box_open || []).length, "warn"], ["Reckless", R.reckless.length, "danger"],
+    ["Overspeed", R.overspeed.length, "warn"], ["Offline", offN, "danger"], ["Low Fuel", (R.Low_fuel || []).length, "warn"], ["Battery", (R.Battery_disconnect || []).length, "danger"]]
+    .filter(([l]) => !((l === "Fuel Drops" && !R.Fuel_drop) || (l === "Box Open" && !R.Box_open) || (l === "Offline" && !R.Offline_fleets) || (l === "Battery" && !R.Battery_disconnect)))
+    .map(([l, n, s]) => [l, n, n ? s : "ok"]);
+  K.kpis(pairs);
+  K.p("Dear Team,");
+  K.p(`Here are the ${kind.toLowerCase()} alerts for the fleets operating under ${R.area} — ${whenLong}. Sections below reflect the alert types enabled for this site.`);
+  if (!R.day){                                   // activity by day + fleets by activity
+    const keys = [["Fuel_drop", "Fuel Drops"], ["Box_open", "Box Open"], ["reckless", "Reckless"], ["overspeed", "Overspeed"], ["Low_fuel", "Low Fuel"], ["Battery_disconnect", "Battery"]]
+      .filter(([k]) => (R[k] || []).length);
+    if (keys.length){
+      K.h("Activity by day");
+      const rows = [], dayOf = r => String(r._Date || "").slice(0, 10);
+      for (let d = R.s0; d <= R.e0; d = isoAdd(d, 1)) rows.push([`${d.slice(8)} ${new Date(d + "T12:00").toLocaleDateString("en-GB", {weekday: "short"})}`, ...keys.map(([k]) => R[k].filter(r => dayOf(r) === d).length)]);
+      rows.push(["TOTAL", ...keys.map(([k]) => R[k].length)]);
+      K.table(["Date", ...keys.map(x => x[1])], rows, [1.0, ...keys.map(() => 4.8 / keys.length)]);
+      K.h("Fleets by activity");
+      for (const [k, label] of keys){
+        const c = {}; R[k].forEach(r => c[alFleet(r) || "—"] = (c[alFleet(r) || "—"] || 0) + 1);
+        const ranked = Object.entries(c).sort((a, b) => b[1] - a[1]), shown = ranked.slice(0, 25);
+        K.p(`${label} — ${R[k].length.toLocaleString("en-US")} event(s) across ${ranked.length.toLocaleString("en-US")} fleet(s)`);
+        K.table(["#", "Fleet", "Events"], shown.map(([f, n], i) => [i + 1, f, n.toLocaleString("en-US")]), [0.5, 3.4, 1.0]);
+        if (ranked.length > shown.length) K.p(`${ranked.length - shown.length} further fleet(s) account for ${ranked.slice(25).reduce((t, x) => t + x[1], 0).toLocaleString("en-US")} more event(s). Every row is in the Excel workbook.`);
+      }
+    }
+  }
+  let n = 0; const sec = t => `1.${++n}  ${t}`;
+  if (R.Fuel_drop){
+    K.h(sec("Suspected Fuel drop"));
+    if (R.Fuel_drop.length) K.table(["Site", "Area", "Fleet Code", "Fleet Type", "Date Time", "Ignition", "Fuel Drop"], R.Fuel_drop.map(r => [r.Site, r["Area Of Operation Master"] || "—",
+      r["Fleet Code"], r["Fleet Type"], `${r.Date || ""} ${r.Time || ""}`.trim(), r.Ignition, r["Fuel Drop"]]), [0.9, 1.0, 1.1, 1.0, 1.3, 0.7, 0.8]);
+    else K.p("No records.");
+  }
+  if (R.Box_open){
+    K.h(sec("Box open"));
+    if (R.Box_open.length){ const c = {}; R.Box_open.forEach(r => c[alFleet(r) || "?"] = (c[alFleet(r) || "?"] || 0) + 1); const m = alFleetsMap();
+      K.table(["Fleet Code", "Fleet Count", "Area of operation"], Object.entries(c).sort((a, b) => b[1] - a[1]).map(([f, k]) => [f, k, alAreaOf(f, m) || "—"]), [2.4, 1.6, 2.3]); }
+    else K.p("No box open alert reported.");
+  }
+  K.h(sec("Reckless Driving"));
+  const rk = R.reckless.slice().sort((a, b) => b._max - a._max);
+  if (rk.length){
+    const nf = new Set(rk.map(alFleet)).size;
+    K.p(`${rk.length} reckless driving incident${rk.length === 1 ? "" : "s"} across ${nf} fleet${nf === 1 ? "" : "s"}, every one listed below. These fleets exceeded their reckless driving speed limit, which is set above the ordinary speed limit for that fleet.`);
+    K.table(["Fleet Code", "Fleet Type", "Start Time", "Duration", "Max Speed", "Reckless Limit"], rk.map(r => [r["Fleet Code"], r["Fleet Type"] || "—", r["Start Time"] || "—",
+      String(r.Duration).trim(), String(r._max), String(r["Reckless Limit"])]), [1.5, 1.2, 1.5, 0.9, 0.8, 0.9]);
+  } else K.p("No records.");
+  K.h(sec("Overspeed"));
+  const ov = R.overspeed.slice().sort((a, b) => b._max - a._max);
+  if (ov.length){
+    alOverNote(ov).forEach(t => K.p(t));
+    const shown = ov.slice(0, 10);
+    K.table(["Fleet Code", "Fleet Type", "Start Time", "Duration", "Max Speed", "Limit"], shown.map(r => [r["Fleet Code"], r["Fleet Type"] || "—", r["Start Time"] || "—",
+      String(r.Duration).trim(), String(r._max), String(r["Speed Limit"] || "—").trim()]), [1.5, 1.2, 1.5, 0.9, 0.8, 0.7]);
+    K.p(ov.length > shown.length ? `The ${shown.length} highest speeds are listed above. For all ${ov.length} incidents, see the attached Excel workbook, on the 'Overspeed' sheet.`
+      : "The same rows are in the attached Excel workbook, on the 'Overspeed' sheet.");
+  } else K.p("No records.");
+  if (R.Offline_fleets){
+    K.h(sec("Offline fleets"));
+    if (!R.day && R.spells.rows.length){
+      const sp = R.spells.rows, days = sp.reduce((t, r) => t + r["Days Offline"], 0), still = sp.filter(r => r.Status === "still offline").length;
+      K.p(`${sp.length} fleet(s) were offline at some point, for ${days.toLocaleString("en-US")} fleet-day(s) in total. ${still} of them ${still === 1 ? "is" : "are"} still offline at the end of the period.`);
+      if (R.spells.note) K.p(R.spells.note);
+      K.table(["Fleet", "Offline Since", "Days Offline", "Spells", "Status"], sp.map(r => [r.Fleet, r["Offline Since"], r["Days Offline"], r.Spells, r.Status]), [2.0, 1.2, 0.9, 0.6, 1.1]);
+    } else {
+      const o = R.day ? R.Offline_fleets : [], nw = R.day ? R.Offline_fleets_NEW : [];
+      K.p(`Total offline fleets: ${o.length}`); K.p(`New offline fleets: ${nw.length}`);
+      K.p("These fleets are offline and the list of fleet code with their last message and reason is given below: (Note: Contains only fleets not in the previous list)");
+      if (nw.length) K.table(["Fleet", "Last Message", "Reason"], nw.map(x => [alFleet(x), x["last message date time"] || "—", x.Reason || "Offline"]), [2.0, 2.3, 2.0]);
+      else K.p("No new offline fleets.");
+    }
+  }
+  if (R.Low_fuel){
+    K.h(sec("Low Fuel Alerts"));
+    if (R.Low_fuel.length){ K.p("Below mentioned fleets are having low / no fuel.");
+      K.table(["Fleet code", "Count of Fleet code", "Max of Fuel in Liter", "Min of Fuel in Liter", "Date Time first", "Date Time last", "Area of operation"], alLowPivot(R.Low_fuel), [1.1, 0.9, 0.9, 0.9, 1.1, 1.1, 1.0]); }
+    else K.p("No records.");
+  }
+  if (R.Battery_disconnect){
+    K.h(sec("Battery disconnect"));
+    if (R.Battery_disconnect.length){ K.p("These fleets are observed to have sent an alert for battery disconnect and the details about that is given below:");
+      K.table(["Fleet Code", "Fleet Type", "Date Time", "Area Of Operation", "Geofence"], R.Battery_disconnect.map(r => [r["Fleet Code"], r["Fleet Type"],
+        `${r.Date || ""} ${r.Time || ""}`.trim(), r["Area Of Operation"] || "—", r.Geofence || "—"]), [1.3, 1.3, 1.4, 1.5, 1.2]); }
+    else K.p("No battery disconnect alert reported.");
+  }
+}
+// ---------------------------------------------------------------- Excel file, as excel_export.build_alert_workbook / build_rows_workbook
+const AL_EMPTY = {"Fuel_drop": "No suspected fuel drops recorded for this period.", "Box_open": "No box open alerts recorded for this period.",
+  "Reckless_Driving": "No reckless driving incidents recorded for this period.", "Overspeed": "No overspeeding incidents recorded for this period.",
+  "Offline_fleets": "No offline fleets recorded for this period.", "Offline_fleets_NEW": "No fleets went offline that were not already offline.",
+  "Low_fuel": "No low fuel alerts recorded for this period.", "Battery_disconnect": "No battery disconnect alerts recorded for this period."};
+const alClean = (rows, drop = []) => rows.map(r => { const o = {}; for (const [k, v] of Object.entries(r)) if (k !== "_Area" && !k.startsWith("_m") && k !== "_min" && k !== "_max" && !drop.includes(k)) o[k] = v; return o; });
+function alSheet(wb, name, rows, empty = "(empty)"){
+  const ws = wb.addWorksheet(name.replace(/[\[\]:*?\/\\'"]/g, "").slice(0, 31) || "Sheet");
+  if (!rows.length){ ws.getCell("A1").value = empty; ws.getCell("A1").font = {italic: true, color: {argb: "FF6E7383"}};
+    ws.getColumn(1).width = Math.max(40, Math.min(empty.length + 4, 80)); return; }
+  const keys = []; rows.forEach(r => Object.keys(r).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+  ws.addRow(keys); keys.forEach((k, i) => { const c = ws.getRow(1).getCell(i + 1);
+    c.font = {bold: true, color: {argb: "FFFFFFFF"}}; c.fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FF1F2D5A"}}; c.alignment = {horizontal: "center"}; });
+  rows.forEach(r => ws.addRow(keys.map(k => { const v = r[k]; return v === "" || v == null ? null : v; })));
+  keys.forEach((k, i) => ws.getColumn(i + 1).width = Math.max(12, Math.min(String(k).length + 4, 50)));
+}
+async function alDownloadXlsx(){
+  const b = $("csv"), t = b.textContent;
+  b.disabled = true; b.textContent = "Making Excel ...";
+  try{
+    if (!hasAlerts()) return;
+    await loadExcelJs();
+    const R = alReport(), wb = new ExcelJS.Workbook(), sheets = [], span = R.day ? R.e0 : `${R.s0} → ${R.e0}`;
+    if (R.msl){
+      const offRows = R.day ? alClean(R.Offline_fleets || [], ["_Date"]) : (R.spells || {rows: []}).rows;
+      const order = [["Fuel_drop", R.Fuel_drop], ["Box_open", R.Box_open], ["Reckless_Driving", R.reckless], ["Overspeed", R.overspeed],
+        ["Offline_fleets", R.Offline_fleets ? offRows : null], ["Low_fuel", R.Low_fuel], ["Battery_disconnect", R.Battery_disconnect]];
+      for (const [name, rows] of order){
+        if (rows == null) continue;
+        sheets.push([name, name === "Offline_fleets" ? rows : name === "Low_fuel"
+          ? rows.map(r => ({fleet: r.fleet, litres: r.litres, datetime: r.datetime, _Date: r._Date, _Site: r._Site})) : alClean(rows)]);
+        if (name === "Offline_fleets" && R.day && (R.Offline_fleets_NEW || []).length) sheets.push(["Offline_fleets_NEW", alClean(R.Offline_fleets_NEW, ["_Date"])]);
+      }
+      sheets.forEach(([n, rows]) => alSheet(wb, n, rows, AL_EMPTY[n] || `No ${n.replace(/_/g, " ").trim().toLowerCase()} records for this period.`));
+      alSummaryFirst(wb, `Site: ${R.api} · Area of Operation: ${R.area} · Dates: ${span}`, sheets.map(([n, r]) => [n, r.length]));
+    } else {
+      const S = {};
+      for (const k of ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open"]) if ((R[k] || []).length) S[k] = alClean(R[k]);
+      if (R.day){ for (const k of ["Offline_fleets", "Fuel_level_0"]) if ((R[k] || []).length) S[k] = alClean(R[k]); }
+      const summ = [];
+      for (const name of Object.keys(S).sort()){ alSheet(wb, name, S[name]); summ.push([name, S[name].length]); }
+      if (R.day){
+        if (R.Offline_fleets_prev && (R.Offline_fleets_NEW || []).length){ alSheet(wb, "Offline_fleets_NEW", alClean(R.Offline_fleets_NEW)); summ.push(["Offline_fleets_NEW (new since yesterday)", R.Offline_fleets_NEW.length]); }
+        if (R.Fuel_level_0_prev && (R.Fuel_level_0_NEW || []).length){ alSheet(wb, "Fuel_level_0_NEW", alClean(R.Fuel_level_0_NEW)); summ.push(["Fuel_level_0_NEW (new since yesterday)", R.Fuel_level_0_NEW.length]); }
+      } else {
+        if ((R.spells || {rows: []}).rows.length){ alSheet(wb, "Offline_fleets", R.spells.rows); summ.push(["Offline_fleets", R.spells.rows.length]); }
+        if ((R.zero || []).length){ alSheet(wb, "Fuel_level_0", R.zero); summ.push(["Fuel_level_0", R.zero.length]); }
+      }
+      if (!wb.worksheets.length) wb.addWorksheet("Empty");
+      alSummaryFirst(wb, `Site: ${R.api} · Dates: ${span}`, summ);
+    }
+    const buf = await wb.xlsx.writeBuffer();
+    saveFile(R.msl ? `MSL_${R.area.replace(/[^A-Za-z0-9]+/g, "_")}_alert_data_${R.day ? R.e0 : R.s0 + "_to_" + R.e0}.xlsx` : `${siteName()} alert_data_${R.day ? R.e0 : R.s0 + "_to_" + R.e0}.xlsx`,
+      new Blob([buf], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  }catch(e){ alert("The Excel file could not be made: " + e.message); }
+  finally{ b.disabled = false; b.textContent = t; }
+}
+// the Summary sheet goes first (ExcelJS adds sheets at the end, so it is moved to the front)
+function alSummaryFirst(wb, subtitle, rows){
+  const ws = wb.addWorksheet("Summary");
+  ws.getCell("A1").value = "Alert Report — Data Export"; ws.getCell("A1").font = {bold: true, size: 14, color: {argb: "FF1F2D5A"}};
+  ws.getCell("A2").value = subtitle; ws.getCell("A2").font = {italic: true, color: {argb: "FF6E7383"}};
+  ["Section", "Rows"].forEach((h, i) => { const c = ws.getRow(4).getCell(i + 1); c.value = h;
+    c.font = {bold: true, color: {argb: "FFFFFFFF"}}; c.fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FF1F2D5A"}}; });
+  rows.forEach(([n, k], i) => { ws.getRow(5 + i).getCell(1).value = n; ws.getRow(5 + i).getCell(2).value = k; });
+  ws.getColumn(1).width = 32; ws.getColumn(2).width = 12;
+  const all = wb.worksheets; all.forEach((w, i) => w.orderNo = i + 1); ws.orderNo = 0;
+}
+
 function buildOverspeed(){
   const h = buildOverspeedOnly();
   if (!hasStops()) return h;
@@ -1235,7 +1858,7 @@ document.addEventListener("click", e => {
 });
 function render(){
   setupAreas();
-  { const one = !twoShifts(), lab = $("shift").closest("label"); lab.hidden = one; if (one) $("shift").value = ""; }
+  { const one = !twoShifts() || state.page === "alerts", lab = $("shift").closest("label"); lab.hidden = one; if (one) $("shift").value = ""; }
   CHARTS.splice(0).forEach(c => c.dispose());
   let note = "";
   if (DATA.error) note = `<div class="notice"><b>The Google Sheets could not be read</b>${esc(DATA.error)}</div>`;
@@ -1243,14 +1866,15 @@ function render(){
   $("notice").innerHTML = note;
   const days = period();
   const kindName = {daily: "Daily", weekly: "Weekly", monthly: "Monthly"}[state.kind] || "";
-  const title = [siteName(), kindName, state.page === "overspeed" ? (hasStops() ? "Overspeed & Overstoppage Report" : "Overspeed Report") : "Fleet Report"].filter(Boolean).join(" ");
+  const title = [siteName(), kindName, state.page === "alerts" ? (alMsl() ? alAreaLabel() + " Alerts Report" : "Alert Report")
+    : state.page === "overspeed" ? (hasStops() ? "Overspeed & Overstoppage Report" : "Overspeed Report") : "Fleet Report"].filter(Boolean).join(" ");
   $("title").textContent = title;
   const shTxt = {D: " · Day shift", N: " · Night shift"}[$("shift").value] || "";
   $("sub").textContent = (!days.length ? "" : isDaily() ? `Daily report · ${fmtD(days[0])}` :
     `${fmtD($("start").value)} to ${fmtD($("end").value)} · ${days.length} day${days.length > 1 ? "s" : ""} with data`) + shTxt;
   document.title = title;
   if (FD_CHART){ FD_CHART.dispose(); FD_CHART = null; }
-  $("report").innerHTML = state.page === "overspeed" ? buildOverspeed() : buildNew();
+  $("report").innerHTML = state.page === "alerts" ? buildAlerts() : state.page === "overspeed" ? buildOverspeed() : buildNew();
   if (window.__fit) window.__fit();
   document.querySelectorAll("#menuList [data-page]").forEach(b => b.toggleAttribute("aria-current", b.dataset.page === state.page));
   if (document.querySelector("#menuList [aria-current]")) document.querySelector("#menuList [aria-current]").setAttribute("aria-current", "page");
@@ -1639,7 +2263,7 @@ function setupAreas(){
   const cur = sel.value;
   sel.innerHTML = `<option value="">All groups</option>` + found.map(g => `<option value="${esc(g)}">${esc(label(g))}</option>`).join("");
   if (found.includes(cur)) sel.value = cur;
-  lab.hidden = found.length === 0;
+  lab.hidden = found.length === 0 || state.page === "alerts";    // the Alerts page has its own Area buttons
 }
 const areaTag = () => curArea() ? `-${curArea()}` : "";
 
@@ -1800,6 +2424,7 @@ function originalReportHtml(){
 // "Download report": the same interactive report, saved as one HTML file with only this site and the
 // chosen Start-End period inside it (fleet type, shift, group, list / gantt all keep working)
 function downloadLiveReport(){
+  if (state.page === "alerts") return alDownloadDocx();       // the original Word report
   const days = period(); if (!days.length) return;
   const s = $("start").value, e = $("end").value, site = siteKey();
   const inP = r => r.site === site && r.date >= s && r.date <= e;
@@ -1869,6 +2494,7 @@ async function downloadOverspeedExcel(){
 }
 async function downloadExcel(){
   if (state.page === "overspeed") return downloadOverspeedExcel();
+  if (state.page === "alerts") return alDownloadXlsx();         // the original workbook
   const b = $("csv"), t = b.textContent;
   b.disabled = true; b.textContent = "Making Excel ...";
   try{
