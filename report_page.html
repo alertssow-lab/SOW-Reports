@@ -1187,7 +1187,7 @@ const alDates = () => !hasAlerts() ? [] : [...new Set(Object.entries(DATA.alerts
   .flatMap(([, rs]) => rs.map(r => String(r._Date || "").slice(0, 10))).filter(Boolean))].sort();
 const alFleet = r => String(r["Fleet Code"] || r.Fleet || r.fleet || r.fleet_code || "");
 const alNum = v => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return isFinite(n) ? n : 0; };
-// Offline fleets: only the ones whose last message is within the last 2 months of that day
+// Offline fleets LIST: only the ones whose last message is within the last 2 months of that day
 // (user 14-12-2026: fleets silent since last year are not shown). No last message = kept.
 const AL_OFFLINE_MONTHS = 2;
 function alMonthsBack(iso, m){ const d = new Date(iso + "T12:00:00"); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 10); }
@@ -1195,6 +1195,9 @@ function alOffRecent(r){
   const lm = String(r["last message date time"] || "").slice(0, 10);
   return !/^\d{4}-\d{2}-\d{2}$/.test(lm) || lm >= alMonthsBack(String(r._Date || "").slice(0, 10), AL_OFFLINE_MONTHS);
 }
+// Offline CARD: only fleets that went silent inside the chosen day / week / month (user 15-12-2026).
+// The day's snapshot is taken the next morning, so a last message early that next day still counts.
+const alInPeriod = (iso, s0, e0) => /^\d{4}-\d{2}-\d{2}$/.test(iso) && iso >= s0 && iso <= isoAdd(e0, 1);
 function alRows(sec, s0 = $("start").value, e0 = $("end").value){
   const rs = ((DATA.alerts || {}).tabs || {})[sec] || [];
   return rs.filter(r => { const d = String(r._Date || "").slice(0, 10);
@@ -1334,13 +1337,15 @@ function buildAlerts(){
   if (R.msl) h += `<div class="chips" role="group" aria-label="Area of Operation"><span class="chip-total">Area of Operation</span>` +
     AL_AREAS.map(([g, l]) => `<button type="button" class="chip" data-alarea="${g}" aria-pressed="${g === state.alArea}">${l}</button>`).join("") + `</div>`;
   const when = R.day ? "on this day" : "in these days";
-  const off = R.day ? n(R.Offline_fleets) : n((R.spells || {}).rows), zero = R.day ? n(R.Fuel_level_0) : n(R.zero);
+  const offAll = R.day ? (R.Offline_fleets || []) : ((R.spells || {}).rows || []);
+  const off = offAll.filter(r => alInPeriod(String(r["last message date time"] || r["Offline Since"] || "").slice(0, 10), R.s0, R.e0)).length;
+  const offFoot = `went offline ${R.day ? "this day" : "in these days"} · ${fmtN(offAll.length)} in last ${AL_OFFLINE_MONTHS} months`, zero = R.day ? n(R.Fuel_level_0) : n(R.zero);
   const card = (c, icon, label, v, foot, bad) => kpiStat(bad && v ? NV.red : c, icon, label, fmtN(v), "", foot, bad && v ? "alert" : "");
   if (R.msl){
     h += kgroups([["Alerts", NV.red, [card(NV.red, ICON.fuel, "Fuel drops", n(R.Fuel_drop), when, 1), card(NV.amber, ICON.alert, "Box open", n(R.Box_open), when),
         R.ovNone ? kpiStat(NV.slate, ICON.gauge, "Reckless", "–", "", "overspeed not downloaded yet") : card(NV.red, ICON.gauge, "Reckless", n(R.reckless), "above the reckless limit", 1),
         R.ovNone ? kpiStat(NV.slate, ICON.gauge, "Overspeed", "–", "", "overspeed not downloaded yet") : card(NV.amber, ICON.gauge, "Overspeed", n(R.overspeed), "the other overspeeds")]],
-      ["Fleet status", NV.slate, [card(NV.red, ICON.truck, "Offline", off, R.day ? "fleets offline now" : "fleets offline at some point", 1),
+      ["Fleet status", NV.slate, [card(NV.red, ICON.truck, "Offline", off, offFoot, 1),
         card(NV.amber, ICON.fill, "Low fuel", n(R.Low_fuel), "low fuel alerts"), card(NV.red, ICON.alert, "Battery", n(R.Battery_disconnect), "disconnect alerts", 1)]]]);
   } else {
     const a = [], b = [];
@@ -1348,7 +1353,7 @@ function buildAlerts(){
     if (R.Dispense_V2) a.push(card(NV.teal, ICON.fill, "Fuel dispensed", Math.round(R.Dispense_V2.reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0)), `${fmtN(n(R.Dispense_V2))} dispense(s), litres`));
     if (R.Battery_disconnect) a.push(card(NV.red, ICON.alert, "Battery disc.", n(R.Battery_disconnect), when, 1));
     if (R.Box_open) a.push(card(NV.amber, ICON.alert, "Box open", n(R.Box_open), when));
-    if (R.Offline_fleets) b.push(card(NV.red, ICON.truck, "Offline", off, R.day ? `${fmtN(n(R.Offline_fleets_NEW))} new since yesterday` : "fleets offline at some point", 1));
+    if (R.Offline_fleets) b.push(card(NV.red, ICON.truck, "Offline", off, offFoot, 1));
     if (R.Fuel_level_0) b.push(card(NV.amber, ICON.fuel, "Fuel zero", zero, R.day ? "online fleets at 0 L" : "fleets at 0 L on a day"));
     h += kgroups([["Alerts", NV.red, a], ["Fleet status", NV.slate, b]]);
   }
