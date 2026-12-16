@@ -1335,7 +1335,7 @@ function alTable(id, head, rows, noun, sev){
       return `<td${cls ? ` class="${cls}"` : ""}${h.n ? ` data-v="${alNum(v)}"` : ""}>${esc(String(v))}</td>`; }).join("")}</tr>`), noun);
 }
 function buildAlerts(){
-  if (!hasAlerts()) return `<div class="nv"><section class="card"><div class="fd-none">No alert reports for this site yet. They appear after RUN_ALERTS.bat or IMPORT_ALERTS_HISTORY.bat has written its "${esc(siteName())} Alerts" sheet.</div></section></div>`;
+  if (!hasAlerts()) return `<div class="nv"><section class="card"><div class="fd-none">No alert reports for this site yet. They appear a few minutes after RUN_ALERTS.bat or IMPORT_HISTORY.bat has written its "${esc(siteName())} Alerts" sheet.</div></section></div>`;
   const R = alReport(), n = (a) => (a || []).length;
   let h = `<div class="nv">`;
   if (R.msl) h += `<div class="chips" role="group" aria-label="Area of Operation"><span class="chip-total">Area of Operation</span>` +

@@ -146,7 +146,7 @@ def _norm(t):
     return " ".join(re.sub(r"[^a-z0-9]+", " ", str(t).lower()).split())
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)          # 5 min: a newly made "<site> Alerts" sheet shows soon
 def _own_sheets_in_drive(suffix):
     """{site: id} for the sheets named "<site> <suffix>" in the signed-in account's Drive."""
     try:
