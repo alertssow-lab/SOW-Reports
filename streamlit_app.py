@@ -1,7 +1,7 @@
 """SoW Fleet report - Streamlit version (to share with clients by a web link).
 
 Reads each site's Google Sheet (filled every day by RUN_DAILY_REPORT.bat in the
-alerts@techscoutlabs.com account) and shows the fleet report. No sign-in: the
+itechscoutlabs@gmail.com account) and shows the fleet report. No sign-in: the
 link opens the dashboard straight away. A link ending in ?site=KIMIN opens only
 that site.
 
@@ -108,7 +108,7 @@ def all_sites():
     return mine
 
 
-# ------------------------------------------------------------------ Google (alerts@ login from Streamlit Secrets)
+# ------------------------------------------------------------------ Google (itechscoutlabs@gmail.com login from Streamlit Secrets)
 def sheet_ids():
     if DEMO_FILE:
         return {k: k for k in json.loads(Path(DEMO_FILE).read_text()) if not k.endswith((" Fuel Drop", " Overspeed", " Overstoppage", " Alerts"))}
@@ -116,7 +116,7 @@ def sheet_ids():
 
 
 def own_sheet_ids(suffix, secret):
-    """Each site's own "<site> <suffix>" sheet (made by the daily run in the alerts@
+    """Each site's own "<site> <suffix>" sheet (made by the daily run in the itechscoutlabs@gmail.com
     account): Secrets part [<secret>] if given, else found in Google Drive by its name."""
     if DEMO_FILE:
         tail = " " + suffix
@@ -215,8 +215,8 @@ def alerts_sheet_ids():
     return own_sheet_ids("Alerts", "alerts_sheets")
 
 
-ALERT_TABS = ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open", "Offline_fleets", "Fuel_level_0",
-              "Low_fuel", "Fleets"]
+ALERT_TABS = ["Fuel_drop", "Dispense_V2", "Harsh_Breaking", "Harsh_Acceleration", "Rash_Turning", "Reckless_Driving",
+              "Battery_disconnect", "Box_open", "Offline_fleets", "Fuel_level_0", "Low_fuel", "Fleets"]
 
 
 def _alerts_values(site):
@@ -408,7 +408,7 @@ if problem:
     st.markdown('<div class="sow-brand"><span>🚚</span>SoW Fleet</div>', unsafe_allow_html=True)
     st.error("This dashboard is not connected to Google yet. " + problem)
     st.info("Fix: on your PC run  py -3.14 make_streamlit_secrets.py \"<your SOW_Daily_Automation folder>\"  "
-            "(after LOGIN_GOOGLE.bat as alerts@), then in Streamlit: Manage app > Settings > Secrets, "
+            "(after LOGIN_GOOGLE.bat as itechscoutlabs@gmail.com), then in Streamlit: Manage app > Settings > Secrets, "
             "paste the whole text, Save. The app restarts by itself.")
 else:
     report_page()

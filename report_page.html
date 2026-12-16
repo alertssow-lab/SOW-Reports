@@ -1176,7 +1176,10 @@ function overstopSection(n){
 // Battery); Overspeed / Reckless come from the MSL Overspeed sheet + the speed limits.
 // "Download report" = the Word file, "Download Excel" = the workbook, both in the original layout.
 const AL_API = {"KIMIN": "KIMIN", "MES": "MES", "Lupoto(SMC)": "LUPOTO (SMC)", "HEMM": "SOMIKA HEMM (LUPOTO)",
-  "MSL": "CHEMBE - MSL", "Somika 50k": "SOMIKA 50K", "TSF Ponds": "TSF Ponds"};
+  "MSL": "CHEMBE - MSL", "Somika 50k": "SOMIKA 50K", "TSF Ponds": "TSF Ponds", "Congo Investment": "Congo Investment"};
+// 2. Driving Behavior (Congo Investment's report, 16-12-2026): [API section, label, severity]
+const AL_DRIVE = [["Harsh_Breaking", "Harsh Braking", "warn"], ["Harsh_Acceleration", "Harsh Acceleration", "warn"],
+  ["Rash_Turning", "Rash Turning", "warn"], ["Reckless_Driving", "Reckless Driving", "danger"]];
 const AL_AREAS = [["ADMIN", "ADMIN"], ["AGRO", "AGRO"], ["H&H", "H&H Ops"]];
 const hasAlerts = () => !!(DATA.alerts && DATA.alerts.site === siteKey());
 const alMsl = () => hasAlerts() && !!DATA.alerts.msl;
@@ -1301,7 +1304,8 @@ function alAreaOf(fleet, m){ const f = ((DATA.alerts || {}).fleets || []).find(x
 function alReport(){
   const s0 = $("start").value, e0 = $("end").value, day = s0 === e0, msl = alMsl();
   const R = {s0, e0, day, msl, api: alApi(), area: msl ? alAreaLabel() : ""};
-  for (const k of ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open", "Offline_fleets", "Fuel_level_0", "Low_fuel"]) R[k] = alOn(k) ? alRows(k) : null;
+  for (const k of ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open", "Offline_fleets", "Fuel_level_0", "Low_fuel", ...AL_DRIVE.map(d => d[0])])
+    R[k] = alOn(k) ? alRows(k) : null;
   if (day){
     for (const k of ["Offline_fleets", "Fuel_level_0"]) if (R[k]){
       const prev = alPrevSet(k, e0), anyPrev = prev.size > 0 || (((DATA.alerts.tabs[k]) || []).some(r => String(r._Date).slice(0, 10) === isoAdd(e0, -1)));
@@ -1351,6 +1355,8 @@ function buildAlerts(){
     const a = [], b = [];
     if (R.Fuel_drop) a.push(card(NV.red, ICON.fuel, "Fuel drops", n(R.Fuel_drop), when, 1));
     if (R.Dispense_V2) a.push(card(NV.teal, ICON.fill, "Fuel dispensed", Math.round(R.Dispense_V2.reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0)), `${fmtN(n(R.Dispense_V2))} dispense(s), litres`));
+    if (R.Harsh_Breaking) a.push(card(NV.amber, ICON.gauge, "Harsh braking", n(R.Harsh_Breaking), when));
+    if (R.Rash_Turning) a.push(card(NV.amber, ICON.gauge, "Rash turning", n(R.Rash_Turning), when));
     if (R.Battery_disconnect) a.push(card(NV.red, ICON.alert, "Battery disc.", n(R.Battery_disconnect), when, 1));
     if (R.Box_open) a.push(card(NV.amber, ICON.alert, "Box open", n(R.Box_open), when));
     if (R.Offline_fleets) b.push(card(NV.red, ICON.truck, "Offline", off, offFoot, 1));
@@ -1385,6 +1391,16 @@ function alStdSections(R, sec){
       b += `<h4 class="al-h">Fuel Dispensing Summary</h4><div class="al-sum"><div><b>${fmtN(tot, 2)}</b><span>Total dispensed (L)</span></div><div><b>${fmtN(misc, 2)}</b><span>Misc. tagged (L)</span></div><div><b>${fmtN(tot ? misc / tot * 100 : 0, 1)}%</b><span>Misc. tagged (%)</span></div></div>`;
     }
     h += sec(1, "Fuel Monitoring", b);
+  }
+  if (AL_DRIVE.some(([k]) => R[k])){
+    let b = "";
+    for (const [k, label, sev] of AL_DRIVE){
+      const rs = R[k]; if (!rs) continue;
+      b += `<h4 class="al-h">${label}</h4>` + (rs.length ? alNote(`⚠ ${rs.length} ${label.toLowerCase()} event(s).`, sev) +
+        alTable("al" + k.replace(/_/g, ""), ["Fleet", "Type", "Date", "Time"], rs.map(r => [r["Fleet Code"], r["Fleet Type"], r._Date, r.Time]), "events")
+        : alNote(`✔ No ${label.toLowerCase()} events.`, "ok"));
+    }
+    h += sec(2, "Driving Behavior", b);
   }
   if (R.Battery_disconnect || R.Box_open){
     let b = "";
@@ -1565,6 +1581,7 @@ function alStdDoc(R, K){
     [`${R.api}  ·  ${span}`, {size: 11, color: AC.GREY}]]);
   const pairs = [];
   if (R.Fuel_drop) pairs.push(["Fuel Drops", R.Fuel_drop.length, R.Fuel_drop.length ? "danger" : "ok"]);
+  if (R.Harsh_Breaking) pairs.push(["Harsh Braking", R.Harsh_Breaking.length, R.Harsh_Breaking.length ? "warn" : "ok"]);
   if (R.Battery_disconnect) pairs.push(["Battery Disc.", R.Battery_disconnect.length, R.Battery_disconnect.length ? "danger" : "ok"]);
   if (R.Offline_fleets){ const n = R.day ? R.Offline_fleets.length : R.spells.rows.length; pairs.push(["Offline", n, n ? "danger" : "ok"]); }
   if (R.Fuel_level_0){ const n = R.day ? R.Fuel_level_0.length : R.zero.length; pairs.push(["Fuel Zero", n, n ? "warn" : "ok"]); }
@@ -1582,6 +1599,16 @@ function alStdDoc(R, K){
       const tot = R.Dispense_V2.reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0), misc = R.Dispense_V2.filter(r => !r["Tag Number"]).reduce((t, r) => t + alNum(r["Dispensed Fuel"]), 0);
       K.heading("1.2  Fuel Dispensing Summary", AC.NAVY, 11);
       K.table(["Total Dispensed (L)", "Misc. Tagged (L)", "Misc. Tagged (%)"], [[tot.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}), misc.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}), `${(tot ? misc / tot * 100 : 0).toFixed(1)}%`]], [2.3, 2.3, 2.3], AC.TEAL);
+    }
+  }
+  if (AL_DRIVE.some(([k]) => R[k])){
+    K.heading("2.  Driving Behavior", AC.ORANGE);
+    for (const [k, label, sev] of AL_DRIVE){
+      const rs = R[k]; if (!rs) continue;
+      if (rs.length){
+        K.note(`⚠  ${rs.length} ${label.toLowerCase()} event(s).`, sev);
+        K.table(["Fleet", "Type", "Date", "Time"], rs.map(r => [r["Fleet Code"], r["Fleet Type"] || "—", r._Date, r.Time]), [1.6, 1.6, 1.4, 1.2]);
+      } else K.note(`✔  No ${label.toLowerCase()} events.`, "ok");
     }
   }
   if (R.Battery_disconnect || R.Box_open){
@@ -1767,7 +1794,7 @@ async function alDownloadXlsx(){
       alSummaryFirst(wb, `Site: ${R.api} · Area of Operation: ${R.area} · Dates: ${span}`, sheets.map(([n, r]) => [n, r.length]));
     } else {
       const S = {};
-      for (const k of ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open"]) if ((R[k] || []).length) S[k] = alClean(R[k]);
+      for (const k of ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open", ...AL_DRIVE.map(d => d[0])]) if ((R[k] || []).length) S[k] = alClean(R[k]);
       if (R.day){ for (const k of ["Offline_fleets", "Fuel_level_0"]) if ((R[k] || []).length) S[k] = alClean(R[k]); }
       const summ = [];
       for (const name of Object.keys(S).sort()){ alSheet(wb, name, S[name]); summ.push([name, S[name].length]); }

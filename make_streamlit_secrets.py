@@ -1,5 +1,5 @@
 """Prints the text to paste into Streamlit Cloud > Settings > Secrets, made from the
-files in your SOW_Daily_Automation folder (after LOGIN_GOOGLE.bat as alerts@):
+files in your SOW_Daily_Automation folder (after LOGIN_GOOGLE.bat as itechscoutlabs@gmail.com):
     gsheet_oauth_client.json   gsheet_token.json   gsheet_sites.json
 
     py -3.14 make_streamlit_secrets.py "C:\\...\\SOW_Daily_Automation"

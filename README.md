@@ -1,7 +1,7 @@
 # SoW Fleet report – Streamlit (online, for clients)
 
 The same fleet report as the local dashboard, at a web link (`https://<name>.streamlit.app`).
-It reads the site sheets of **alerts@techscoutlabs.com** (filled every day by `RUN_DAILY_REPORT.bat`).
+It reads the site sheets of **itechscoutlabs@gmail.com** (filled every day by `RUN_DAILY_REPORT.bat`).
 There is no sign-in: the link opens the dashboard straight away with every site.
 A link ending in `?site=KIMIN` opens only that site (no Site box).
 
@@ -19,7 +19,7 @@ The Google login goes into **Streamlit's Secrets box** instead (private, not in 
    Only these files – not the SOW_Daily_Automation folder.
 
 ## 2. Make the Secrets text (on your PC)
-After `SWITCH_GOOGLE_ACCOUNT.bat` / `LOGIN_GOOGLE.bat` as alerts@:
+After `SWITCH_GOOGLE_ACCOUNT.bat` / `LOGIN_GOOGLE.bat` as itechscoutlabs@gmail.com:
 ```
 py -3.14 make_streamlit_secrets.py "C:\Users\kamle\Downloads\...\SOW_Daily_Automation"
 ```
