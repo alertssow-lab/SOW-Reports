@@ -1,4 +1,4 @@
-"""SoW Fleet report - Streamlit version (to share with clients by a web link).
+"""SOW Analytics - fleet report, Streamlit version (to share with clients by a web link).
 
 Reads each site's Google Sheet (filled every day by RUN_DAILY_REPORT.bat in the
 itechscoutlabs@gmail.com account) and shows the fleet report. No sign-in: the
@@ -30,7 +30,18 @@ MAX_DAYS = 120
 WATCH_EVERY = os.environ.get("SOW_WATCH_EVERY", "5m")            # an open page checks for a new day this often
 DEMO_FILE = os.environ.get("SOW_DEMO_FILE")          # testing only: sheet values from a file
 
-st.set_page_config(page_title="SoW Fleet report", page_icon="🚚", layout="wide", initial_sidebar_state="collapsed")
+_LOGO = Path(__file__).with_name("sow_logo.png")       # SOW - Sense of Wheels (17-12-2026)
+try:
+    from PIL import Image as _Img
+    _ICON = _Img.open(_LOGO)
+except Exception:
+    _ICON = "🚚"
+st.set_page_config(page_title="SOW Analytics", page_icon=_ICON, layout="wide", initial_sidebar_state="collapsed")
+try:
+    import base64 as _b64
+    _LOGO_TAG = f'<img src="data:image/png;base64,{_b64.b64encode(_LOGO.read_bytes()).decode()}" alt="SOW">'
+except Exception:
+    _LOGO_TAG = "🚚"
 st.markdown("""<style>
 #MainMenu, footer, header[data-testid="stHeader"] {visibility:hidden;height:0}
 .block-container {padding:0.35rem 0.9rem 0 0.9rem !important; max-width:100% !important}
@@ -48,7 +59,8 @@ iframe[title="st.iframe"], [data-testid="stIFrame"] {width:100% !important; bord
 .st-key-refresh button {width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:0;color:inherit;opacity:.75;background:transparent}
 .st-key-refresh button:hover {background:rgba(128,128,128,.18);opacity:1}
 .st-key-refresh button span, .st-key-refresh button p {font-size:26px !important;line-height:1 !important}
-.sow-brand span {width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#4472C4,#00B0F0);display:inline-grid;place-items:center;color:#fff;font-size:17px}
+.sow-brand span {width:48px;height:48px;border-radius:50%;background:#fff;display:inline-grid;place-items:center;font-size:17px;flex:none}
+.sow-brand span img {width:100%;height:100%;object-fit:contain;border-radius:50%}
 </style>""", unsafe_allow_html=True)
 
 
@@ -366,7 +378,7 @@ def report_page():
     names = [SITE_NAMES.get(k, k) for k in mine]
     # brand on the left; site box (moderate width) and a round refresh icon on the right
     top = st.columns([7, 2.0, 0.36], vertical_alignment="center", gap="small")
-    top[0].markdown('<div class="sow-brand"><span>🚚</span>SoW Fleet</div>', unsafe_allow_html=True)
+    top[0].markdown(f'<div class="sow-brand"><span>{_LOGO_TAG}</span>SOW Analytics</div>', unsafe_allow_html=True)
     if not mine:
         st.warning("No sites to show yet. Sites appear once their daily data has been written.")
         return
@@ -405,7 +417,7 @@ def report_page():
 
 problem = setup_problem()
 if problem:
-    st.markdown('<div class="sow-brand"><span>🚚</span>SoW Fleet</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="sow-brand"><span>{_LOGO_TAG}</span>SOW Analytics</div>', unsafe_allow_html=True)
     st.error("This dashboard is not connected to Google yet. " + problem)
     st.info("Fix: on your PC run  py -3.14 make_streamlit_secrets.py \"<your SOW_Daily_Automation folder>\"  "
             "(after LOGIN_GOOGLE.bat as itechscoutlabs@gmail.com), then in Streamlit: Manage app > Settings > Secrets, "

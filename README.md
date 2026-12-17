@@ -1,4 +1,4 @@
-# SoW Fleet report – Streamlit (online, for clients)
+# SOW Analytics - fleet report – Streamlit (online, for clients)
 
 The same fleet report as the local dashboard, at a web link (`https://<name>.streamlit.app`).
 It reads the site sheets of **itechscoutlabs@gmail.com** (filled every day by `RUN_DAILY_REPORT.bat`).
