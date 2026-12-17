@@ -2106,7 +2106,10 @@ function nShiftChart(rows, value, barName, colour, opts = {}){
   // value(rows) -> number; opts: {by: r => key, keys: [...] (fixed order, e.g. the days), label: k => text,
   //   lines: [{name, fn: rows -> number}]}
   const by = opts.by || (r => r.fleet), g = groupBy(rows, by);
-  let keys = opts.keys || [...g.keys()].sort((a, b) => value(g.get(b)) - value(g.get(a)) || (a < b ? -1 : 1));
+  // opts.fleetOrder: fleets by name (EX-9 before EX-10) - user 17-12-2026; else biggest first
+  let keys = opts.keys || [...g.keys()].sort(opts.fleetOrder
+    ? (a, b) => String(a).localeCompare(String(b), "en", {numeric: true, sensitivity: "base"})
+    : (a, b) => value(g.get(b)) - value(g.get(a)) || (a < b ? -1 : 1));
   const only = $("shift").value, shs = twoShifts() ? ["D", "N"].filter(x => !only || x === only) : [""];
   const of = k => g.get(k) || [];
   const bars = shs.map(sh => ({name: sh === "D" ? "Day shift" : sh === "N" ? "Night shift" : barName,
@@ -2229,7 +2232,7 @@ function buildNew(){
   const kmpl1 = g => { const d = g.filter(r => (r.dist || 0) > 0), c = sum(d, "cons"); return c ? sum(d, "dist") / c : null; };
   h += nSection(++n, "Consumption", hmv ? "Litres used by each fleet, litres per engine hour and km per litre." : "Litres used by each fleet, and litres per engine hour.",
     cp.length && wk ? nCard(`Fuel used by each ${esc(t)}`, shiftCap("litres") ? shiftCap("litres") + " " + consCap.replace("Bars: litres used. ", "") : consCap,
-      nShiftChart(R.fuel, g => sum(g, "cons"), "Litres", NV.blue, {lines: [{name: "l/hr", fn: lphr}, ...(hmv ? [{name: "km/L", fn: kmpl1}] : [])]}), "", 380) :
+      nShiftChart(R.fuel, g => sum(g, "cons"), "Litres", NV.blue, {fleetOrder: true, lines: [{name: "l/hr", fn: lphr}, ...(hmv ? [{name: "km/L", fn: kmpl1}] : [])]}), "", 380) :
     cp.length && nPairs() ? nPair(`Fuel used by each ${esc(t)}`, consCap, R.fuel, a => consO(consP(a))) :
     cp.length ? nCard(`Fuel used by each ${esc(t)}`, consCap, consO(cp))
       : nEmpty(`Fuel used by each ${esc(t)}`, t === BOWSER ? "The diesel bowser fills the other fleets, so its fuel is not counted here." : "No fuel consumption without remarks in these days."),
@@ -2250,21 +2253,21 @@ function buildNew(){
   // 3. Trips and 4. Production (sites with tips)
   if (tips && R.tipsAll.length){   // only fleet types that make trips (e.g. dump trucks)
     const tp = perFleet(R.tips, g => ({n: sum(g, "trips"), tph: mean(g, "tph"), b: sum(g, "bcm"), bph: mean(g, "bph")}));
-    const byTrips = tp.slice().sort((a, b) => b.n - a.n), byBcm = tp.slice().sort((a, b) => b.b - a.b);
+    const byTrips = tp, byBcm = tp;                          // fleet order, not most first (user 17-12-2026)
     const tpP = a => perFleet(a, g => ({n: sum(g, "trips"), tph: mean(g, "tph"), b: sum(g, "bcm"), bph: mean(g, "bph")}));
-    const tripsO = a => { const x = tpP(a).sort((p, q) => q.n - p.n); return x.length ? nCombo(x.map(r => r.fleet), x.map(r => r.n), "Trips", NV.teal, x.map(r => r.tph), "Trips per hour") : null; };
-    const bcmO = a => { const x = tpP(a).sort((p, q) => q.b - p.b); return x.length ? nCombo(x.map(r => r.fleet), x.map(r => r.b), "BCM", NV.violet, x.map(r => r.bph), "BCM per hour") : null; };
+    const tripsO = a => { const x = tpP(a); return x.length ? nCombo(x.map(r => r.fleet), x.map(r => r.n), "Trips", NV.teal, x.map(r => r.tph), "Trips per hour") : null; };
+    const bcmO = a => { const x = tpP(a); return x.length ? nCombo(x.map(r => r.fleet), x.map(r => r.b), "BCM", NV.violet, x.map(r => r.bph), "BCM per hour") : null; };
     const perH = k => g => { const hh = sum(g, "hours"); return hh ? sum(g, k) / hh : null; };
     h += nSection(++n, "Trips", "Trips made by each fleet, and trips per hour.",
       tp.length && wk ? nCard(`Trips of each ${esc(t)}`, (shiftCap("trips") + " Line: trips per hour.").trim(),
-        nShiftChart(R.tips, g => sum(g, "trips"), "Trips", NV.teal, {lines: [{name: "Trips per hour", fn: perH("trips")}]}), "", 380) :
+        nShiftChart(R.tips, g => sum(g, "trips"), "Trips", NV.teal, {fleetOrder: true, lines: [{name: "Trips per hour", fn: perH("trips")}]}), "", 380) :
       tp.length && nPairs() ? nPair(`Trips of each ${esc(t)}`, "Bars: trips. Line: trips per hour.", R.tips, tripsO) :
       tp.length ? nCard(`Trips of each ${esc(t)}`, "Bars: trips. Line: trips per hour.", nCombo(byTrips.map(r => r.fleet), byTrips.map(r => r.n), "Trips", NV.teal, byTrips.map(r => r.tph), "Trips per hour"))
         : nEmpty(`Trips of each ${esc(t)}`, "This fleet type has no trips in these days."),
       tp.length ? nSide("Trips", R.tips, "trips", NV.teal, false) : "");
     h += nSection(++n, "Production", "BCM moved by each fleet, and BCM per hour.",
       tp.length && wk ? nCard(`BCM of each ${esc(t)}`, (shiftCap("BCM") + " Line: BCM per hour.").trim(),
-        nShiftChart(R.tips, g => sum(g, "bcm"), "BCM", NV.violet, {lines: [{name: "BCM per hour", fn: perH("bcm")}]}), "", 380) :
+        nShiftChart(R.tips, g => sum(g, "bcm"), "BCM", NV.violet, {fleetOrder: true, lines: [{name: "BCM per hour", fn: perH("bcm")}]}), "", 380) :
       tp.length && nPairs() ? nPair(`BCM of each ${esc(t)}`, "Bars: BCM. Line: BCM per hour.", R.tips, bcmO) :
       tp.length ? nCard(`BCM of each ${esc(t)}`, "Bars: BCM. Line: BCM per hour.", nCombo(byBcm.map(r => r.fleet), byBcm.map(r => r.b), "BCM", NV.violet, byBcm.map(r => r.bph), "BCM per hour"))
         : nEmpty(`BCM of each ${esc(t)}`, "This fleet type has no production in these days."),
