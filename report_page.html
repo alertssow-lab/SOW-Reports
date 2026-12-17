@@ -1257,6 +1257,7 @@ function alSpells(sec, s0, e0){
       const lm = String(r["last message date time"] || "").slice(0, 10); (seen[f] ||= {})[d] = /^\d{4}-\d{2}-\d{2}$/.test(lm) ? lm : null; }
   }
   const spanEnd = isoAdd(e0, 1), dd = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+  const before = alRows(sec, isoAdd(s0, -1), isoAdd(s0, -1)), beforeSet = new Set(before.map(alFleet).filter(Boolean));
   const out = Object.entries(seen).map(([fleet, byDay]) => {
     const runs = []; let cur = null;
     for (const day of captured){ if (byDay[day] !== undefined){ cur = cur || day; } else if (cur){ runs.push([cur, day]); cur = null; } }
@@ -1268,8 +1269,13 @@ function alSpells(sec, s0, e0){
       const end = back || spanEnd; if (end > start){ total += dd(start, end); prevEnd = end; }
     }
     const since = runs.length ? byDay[runs[0][0]] : null, still = runs.length && runs.at(-1)[1] === null;
-    return {"Fleet": fleet, "Offline Since": since || "—", "Days Offline": Math.min(total, dd(s0, spanEnd)), "Spells": runs.length,
+    const row = {"Fleet": fleet, "Offline Since": since || "—", "Days Offline": Math.min(total, dd(s0, spanEnd)), "Spells": runs.length,
       "Status": still ? "still offline" : "back online", "last message date time": since || ""};
+    // went offline IN the period: first seen offline after the period's first snapshot, or on it while
+    // not offline the day before (hidden - not a column in the tables / Excel)
+    const first = runs.length ? runs[0][0] : null;
+    Object.defineProperty(row, "_new", {value: !!first && (first > captured[0] || (before.length ? !beforeSet.has(fleet) : false)), enumerable: false});
+    return row;
   }).sort((a, b) => b["Days Offline"] - a["Days Offline"] || (a.Fleet < b.Fleet ? -1 : 1));
   const note = !missing.length ? "" : `Offline durations are measured from ${captured.length} daily snapshots out of ${captured.length + missing.length}. ` +
     `No snapshot exists for ${missing.length} day(s) (${missing.slice(0, 6).join(", ")}${missing.length > 6 ? " …" : ""}), so a fleet that went offline and ` +
@@ -1342,7 +1348,11 @@ function buildAlerts(){
     AL_AREAS.map(([g, l]) => `<button type="button" class="chip" data-alarea="${g}" aria-pressed="${g === state.alArea}">${l}</button>`).join("") + `</div>`;
   const when = R.day ? "on this day" : "in these days";
   const offAll = R.day ? (R.Offline_fleets || []) : ((R.spells || {}).rows || []);
-  const off = offAll.filter(r => alInPeriod(String(r["last message date time"] || r["Offline Since"] || "").slice(0, 10), R.s0, R.e0)).length;
+  // user 16-12-2026: the card counts fleets that WENT offline in the period, the same way as the report's
+  // "new since yesterday" (LO07: last message 14-12 19:10, first in the offline list on 15-12 -> counted on 15-12)
+  const off = R.day ? (R.Offline_fleets_prev ? (R.Offline_fleets_NEW || []).length
+                                             : offAll.filter(r => alInPeriod(String(r["last message date time"] || "").slice(0, 10), R.s0, R.e0)).length)
+                    : offAll.filter(r => r._new).length;
   const offFoot = `went offline ${R.day ? "this day" : "in these days"} · ${fmtN(offAll.length)} in last ${AL_OFFLINE_MONTHS} months`, zero = R.day ? n(R.Fuel_level_0) : n(R.zero);
   const card = (c, icon, label, v, foot, bad) => kpiStat(bad && v ? NV.red : c, icon, label, fmtN(v), "", foot, bad && v ? "alert" : "");
   if (R.msl){
