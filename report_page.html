@@ -1245,6 +1245,12 @@ function alSpeed(){
   }
   return {reck, over};
 }
+// offline list order: newly offline first, then by date (last message / offline since), newest first
+function alOffOrder(rows, isNew, when){
+  const key = r => String(when(r) || "").slice(0, 19);
+  return [...rows].sort((a, b) => (isNew(b) - isNew(a)) || (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0) ||
+    (String(alFleet(a) || a.Fleet) < String(alFleet(b) || b.Fleet) ? -1 : 1));
+}
 // offline over a period: one row per fleet, how many days it was offline (offline_spells)
 function alSpells(sec, s0, e0){
   const rs = alRows(sec, s0, e0), by = {}, captured = [], missing = [];
@@ -1276,7 +1282,8 @@ function alSpells(sec, s0, e0){
     const first = runs.length ? runs[0][0] : null;
     Object.defineProperty(row, "_new", {value: !!first && (first > captured[0] || (before.length ? !beforeSet.has(fleet) : false)), enumerable: false});
     return row;
-  }).sort((a, b) => b["Days Offline"] - a["Days Offline"] || (a.Fleet < b.Fleet ? -1 : 1));
+  });
+  out.splice(0, out.length, ...alOffOrder(out, r => r._new, r => r["Offline Since"] === "—" ? "" : r["Offline Since"]));
   const note = !missing.length ? "" : `Offline durations are measured from ${captured.length} daily snapshots out of ${captured.length + missing.length}. ` +
     `No snapshot exists for ${missing.length} day(s) (${missing.slice(0, 6).join(", ")}${missing.length > 6 ? " …" : ""}), so a fleet that went offline and ` +
     `recovered entirely within one of those days does not appear, and a recovery can be recorded up to a day late.`;
@@ -1316,6 +1323,12 @@ function alReport(){
     for (const k of ["Offline_fleets", "Fuel_level_0"]) if (R[k]){
       const prev = alPrevSet(k, e0), anyPrev = prev.size > 0 || (((DATA.alerts.tabs[k]) || []).some(r => String(r._Date).slice(0, 10) === isoAdd(e0, -1)));
       R[k + "_prev"] = anyPrev; R[k + "_NEW"] = R[k].filter(r => !prev.has(alFleet(r)));
+    }
+    // user 16-12-2026: newly offline fleets first, then the rest by last message, newest first
+    if (R.Offline_fleets){
+      const nw = new Set((R.Offline_fleets_prev ? R.Offline_fleets_NEW : []).map(alFleet));
+      R.Offline_fleets = alOffOrder(R.Offline_fleets, r => nw.has(alFleet(r)), r => r["last message date time"]);
+      R.Offline_fleets_NEW = alOffOrder(R.Offline_fleets_NEW, () => true, r => r["last message date time"]);
     }
   } else {
     if (R.Offline_fleets) R.spells = alSpells("Offline_fleets", s0, e0);
