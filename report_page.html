@@ -1440,9 +1440,11 @@ function alStdSections(R, sec){
     if (R.day){
       if (R.Offline_fleets){
         const o = R.Offline_fleets, nw = R.Offline_fleets_NEW, row = x => { const [p, a] = alAction(x["last message date time"], R.e0); return [alFleet(x), x["last message date time"], p, a]; };
+        const showNew = R.Offline_fleets_prev && nw.length;
         b += o.length ? alNote(`Total offline: ${o.length} (${nw.length} new since yesterday).`, "danger") +
-          alTable("alOff", ["Fleet", "Last Message", "Priority", "Recommended Action"], o.map(row), "fleets", 2) +
-          (R.Offline_fleets_prev && nw.length ? `<h4 class="al-h">Newly Offline Since Yesterday</h4>` + alTable("alOffNew", ["Fleet", "Last Message", "Priority", "Recommended Action"], nw.map(row), "fleets", 2) : "")
+          (showNew ? `<h4 class="al-h">Newly Offline Since Yesterday</h4>` + alTable("alOffNew", ["Fleet", "Last Message", "Priority", "Recommended Action"], nw.map(row), "fleets", 2) +
+            `<h4 class="al-h">All Offline Fleets</h4>` : "") +
+          alTable("alOff", ["Fleet", "Last Message", "Priority", "Recommended Action"], o.map(row), "fleets", 2)
           : alNote("✔ All fleets online.", "ok");
       }
       if (R.Fuel_level_0){
@@ -1652,11 +1654,12 @@ function alStdDoc(R, K){
         const o = R.Offline_fleets, nw = R.Offline_fleets_NEW, row = x => { const [p, a] = alAction(x["last message date time"], R.e0); return [alFleet(x), x["last message date time"], p, a]; };
         if (o.length){
           K.note(`Total offline: ${o.length} (${nw.length} new since yesterday).`, "danger");
-          K.table(["Fleet", "Last Message", "Priority", "Recommended Action"], o.map(row), [1.4, 1.9, 1.0, 2.6], AC.NAVY, 2);
-          if (R.Offline_fleets_prev && nw.length){
+          if (R.Offline_fleets_prev && nw.length){                    // newly offline first (user 17-12-2026)
             K.heading("4.1  Newly Offline Since Yesterday", AC.AMBER, 11);
             K.table(["Fleet", "Last Message", "Priority", "Recommended Action"], nw.map(row), [1.4, 1.9, 1.0, 2.6], AC.ORANGE, 2);
+            K.heading("4.2  All Offline Fleets", AC.NAVY, 11);
           }
+          K.table(["Fleet", "Last Message", "Priority", "Recommended Action"], o.map(row), [1.4, 1.9, 1.0, 2.6], AC.NAVY, 2);
         } else K.note("✔  All fleets online.", "ok");
       }
       if (R.Fuel_level_0){
@@ -1819,10 +1822,14 @@ async function alDownloadXlsx(){
       const S = {};
       for (const k of ["Fuel_drop", "Dispense_V2", "Battery_disconnect", "Box_open", ...AL_DRIVE.map(d => d[0])]) if ((R[k] || []).length) S[k] = alClean(R[k]);
       if (R.day){ for (const k of ["Offline_fleets", "Fuel_level_0"]) if ((R[k] || []).length) S[k] = alClean(R[k]); }
-      const summ = [];
-      for (const name of Object.keys(S).sort()){ alSheet(wb, name, S[name]); summ.push([name, S[name].length]); }
+      const summ = [], offNew = R.day && R.Offline_fleets_prev && (R.Offline_fleets_NEW || []).length;
+      for (const name of Object.keys(S).sort()){
+        if (name === "Offline_fleets" && offNew){        // newly offline first (user 17-12-2026)
+          alSheet(wb, "Offline_fleets_NEW", alClean(R.Offline_fleets_NEW)); summ.push(["Offline_fleets_NEW (new since yesterday)", R.Offline_fleets_NEW.length]);
+        }
+        alSheet(wb, name, S[name]); summ.push([name, S[name].length]);
+      }
       if (R.day){
-        if (R.Offline_fleets_prev && (R.Offline_fleets_NEW || []).length){ alSheet(wb, "Offline_fleets_NEW", alClean(R.Offline_fleets_NEW)); summ.push(["Offline_fleets_NEW (new since yesterday)", R.Offline_fleets_NEW.length]); }
         if (R.Fuel_level_0_prev && (R.Fuel_level_0_NEW || []).length){ alSheet(wb, "Fuel_level_0_NEW", alClean(R.Fuel_level_0_NEW)); summ.push(["Fuel_level_0_NEW (new since yesterday)", R.Fuel_level_0_NEW.length]); }
       } else {
         if ((R.spells || {rows: []}).rows.length){ alSheet(wb, "Offline_fleets", R.spells.rows); summ.push(["Offline_fleets", R.spells.rows.length]); }
