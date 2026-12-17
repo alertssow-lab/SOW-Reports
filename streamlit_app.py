@@ -23,8 +23,8 @@ ACCESS = json.loads((HERE / "dashboard_access.json").read_text(encoding="utf-8")
 PAGE = (HERE / "report_page.html").read_text(encoding="utf-8")
 SITE_NAMES = {"KIMIN": "KIMIN", "Somika 50k": "SOMIKA 50K", "TSF Ponds": "TSF Ponds", "HEMM": "SOMIKA HEMM (LUPOTO)",
               "Lupoto(SMC)": "LUPOTO (SMC)", "Congo Investment": "Congo Investment", "MSL": "CHEMBE - MSL", "MES": "MES"}
-SCOPES = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/gmail.send",
-          "https://www.googleapis.com/auth/drive.metadata.readonly"]
+SCOPES = ["https://www.googleapis.com/auth/spreadsheets",                     # read the sheets
+          "https://www.googleapis.com/auth/drive.metadata.readonly"]           # find them by name (no Gmail: 17-12-2026)
 CACHE_SECONDS = int(os.environ.get("SOW_CACHE_SECONDS", 300))   # a sheet is read again after 5 minutes
 MAX_DAYS = 120
 WATCH_EVERY = os.environ.get("SOW_WATCH_EVERY", "5m")            # an open page checks for a new day this often
@@ -239,6 +239,11 @@ def _alerts_values(site):
     if DEMO_FILE:
         book = json.loads(Path(DEMO_FILE).read_text())[fid]
         return {t: v for t, v in book.items() if t in ALERT_TABS}
+    return _alerts_values_of(fid)
+
+
+def _alerts_values_of(fid):
+    """{tab: values} of one Alerts sheet (live or month sheet)."""
     s = google_session()
     try:
         meta = s.get(f"https://sheets.googleapis.com/v4/spreadsheets/{fid}", params={"fields": "sheets.properties.title"}).json()
@@ -304,6 +309,91 @@ def _core_values(sheet_id):
     return out + [[]] * (3 - len(out))
 
 
+# ---- month sheets (user 17-12-2026): early each month the automation MOVES the finished month's rows
+# from the live sheets to "<site> <part> YYYY-MM" in SOW_Portal_Archive; the dashboard reads them back.
+MONTH_PARTS = ["fuel utilization", "Overspeed", "Fuel Drop", "Overstoppage", "Alerts"]
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _month_sheets(site):
+    """{part: {YYYY-MM: sheet id}} - the site's month sheets in the signed-in account's Drive."""
+    import re
+    if DEMO_FILE:
+        return {}
+    pat = re.compile(r"^" + re.escape(site) + r" (" + "|".join(re.escape(p) for p in MONTH_PARTS) + r") (\d{4}-\d{2})$")
+    out, page = {}, None
+    try:
+        while True:
+            prm = {"q": "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false "
+                        f"and name contains '{site.replace(chr(39), chr(92) + chr(39))} ' and 'me' in owners",
+                   "fields": "nextPageToken,files(id,name)", "pageSize": 1000}
+            if page:
+                prm["pageToken"] = page
+            r = google_session().get("https://www.googleapis.com/drive/v3/files", params=prm)
+            if r.status_code != 200:
+                print("MONTH SHEETS SEARCH:", r.status_code, r.text[:300], flush=True)
+                return out
+            for f in r.json().get("files", []):
+                m = pat.match(f["name"].strip())
+                if m:
+                    out.setdefault(m.group(1), {}).setdefault(m.group(2), f["id"])
+            page = r.json().get("nextPageToken")
+            if not page:
+                return out
+    except Exception as e:
+        print("MONTH SHEETS SEARCH:", type(e).__name__, e, flush=True)
+        return out
+
+
+def _month_values(site, months):
+    """The month sheets of `months` (YYYY-MM), read side by side:
+    {"fuel": [fuel, util, tips values lists...], "drop": [...], "over": [...], "stops": [...], "alerts": [...]}"""
+    from concurrent.futures import ThreadPoolExecutor
+    ms = _month_sheets(site)
+    jobs = []
+    for part, kind in (("fuel utilization", "fuel"), ("Fuel Drop", "drop"), ("Overspeed", "over"),
+                       ("Overstoppage", "stops"), ("Alerts", "alerts")):
+        for m, sid in sorted((ms.get(part) or {}).items()):
+            if m in months:
+                jobs.append((kind, sid))
+
+    def read(job):
+        kind, sid = job
+        try:
+            if kind == "fuel":
+                return kind, _core_values(sid)
+            if kind == "alerts":
+                return kind, _alerts_values_of(sid)
+            tab = {"drop": "Fuel drop", "over": "Overspeed", "stops": "Overstoppage"}[kind]
+            return kind, _optional_values(sid, [tab])[0]
+        except Exception as e:
+            print("MONTH SHEET READ", sid, type(e).__name__, e, flush=True)
+            return kind, None
+    out = {}
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for kind, v in ex.map(read, jobs):
+            if v is not None:
+                out.setdefault(kind, []).append(v)
+    return out
+
+
+def _with_months(live, old):
+    """Rows of the month sheets first, minus any day the live sheet has (it was written again)."""
+    days = {r.get("date") for r in live}
+    return [r for r in old if r.get("date") not in days] + live
+
+
+def _window_months(newest_iso):
+    """The YYYY-MM months inside the newest MAX_DAYS days (newest_iso: newest day, else today)."""
+    end = dt.date.fromisoformat(newest_iso) if newest_iso else dt.date.today()
+    d, out = end - dt.timedelta(days=MAX_DAYS + 31), set()
+    while d <= end:
+        out.add(f"{d.year:04d}-{d.month:02d}")
+        d += dt.timedelta(days=27)
+    out.add(f"{end.year:04d}-{end.month:02d}")
+    return out
+
+
 @st.cache_data(ttl=CACHE_SECONDS, show_spinner=False, max_entries=12)
 def site_data(site):
     """One site's rows (newest MAX_DAYS days); read again after CACHE_SECONDS or on Refresh."""
@@ -313,6 +403,26 @@ def site_data(site):
     stops = sr.shape_overstoppage(sr._records(_overstoppage_values(site)))
     alerts = sr.shape_alerts(_alerts_values(site))
     fuel, util, tips = (sr.shape_fuel(sr._records(fuel_v)), sr.shape_util(sr._records(util_v)), sr.shape_tips(sr._records(tips_v)))
+    # older days: the month sheets in SOW_Portal_Archive (user 17-12-2026)
+    live_last = max([r["date"] for r in fuel] or [""]) or None
+    old = _month_values(site, _window_months(live_last))
+    for fv, uv, tv in old.get("fuel", []):
+        fuel = _with_months(fuel, sr.shape_fuel(sr._records(fv)))
+        util = _with_months(util, sr.shape_util(sr._records(uv)))
+        tips = _with_months(tips, sr.shape_tips(sr._records(tv)))
+    for v in old.get("drop", []):
+        drop = _with_months(drop, sr.shape_drop(sr._records(v)))
+    for v in old.get("over", []):
+        over = _with_months(over, sr.shape_overspeed(sr._records(v)))
+    for v in old.get("stops", []):
+        stops = _with_months(stops, sr.shape_overstoppage(sr._records(v)))
+    if old.get("alerts"):
+        alerts = alerts if alerts is not None else {"tabs": {}, "fleets": [], "msl": False}
+        for v in old["alerts"]:
+            a = sr.shape_alerts(v)
+            for t, rs in a["tabs"].items():
+                live_days = {str(r.get("_Date", ""))[:10] for r in alerts["tabs"].get(t, [])}
+                alerts["tabs"][t] = [r for r in rs if str(r.get("_Date", ""))[:10] not in live_days] + alerts["tabs"].get(t, [])
     dates = sorted({r["date"] for r in fuel})
     if dates:
         first = (dt.date.fromisoformat(dates[-1]) - dt.timedelta(days=MAX_DAYS - 1)).isoformat()
