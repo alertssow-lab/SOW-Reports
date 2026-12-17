@@ -744,7 +744,9 @@ const isDaily = () => !!$("start").value && $("start").value === $("end").value;
 const sortedTypes = rows => [...new Set(rows.map(r => r.type))].filter(Boolean).sort();
 const plural = t => `${t}s`;
 function perFleet(rows, fn){
-  return [...groupBy(rows, r => r.fleet)].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(([f, a]) => ({fleet: f, ...fn(a)}));
+  // fleet name order, numbers counted as numbers (EX-9 before EX-10)
+  return [...groupBy(rows, r => r.fleet)].sort((a, b) => String(a[0]).localeCompare(String(b[0]), "en", {numeric: true, sensitivity: "base"}))
+    .map(([f, a]) => ({fleet: f, ...fn(a)}));
 }
 function rows(){
   const site = siteKey(), days = new Set(period());
@@ -817,7 +819,8 @@ function ofChoice(key, rows){
   return [t || "All fleets", a];
 }
 const perFleetTyped = (rows, fn) => { const p = perFleet(rows, fn), ty = {}; rows.forEach(r => ty[r.fleet] = r.type);
-  return p.sort((a, b) => (ty[a.fleet] || "").localeCompare(ty[b.fleet] || "") || (a.fleet < b.fleet ? -1 : 1)); };
+  return p.sort((a, b) => (ty[a.fleet] || "").localeCompare(ty[b.fleet] || "") ||
+    String(a.fleet).localeCompare(String(b.fleet), "en", {numeric: true, sensitivity: "base"})); };
 const forWhat = t => t === "All fleets" ? "all fleets" : esc(plural(t));
 const BODIES = {
   cons: R => { const [t, a] = ofChoice("cons", R.fuel);
@@ -2216,7 +2219,7 @@ function buildNew(){
 
   let n = 0;
   // 1. Consumption
-  const consP = a => perFleet(a, g => ({c: sum(g, "cons"), l: mean(g, "lphr"), k: mean(g, "kmpl")})).sort((a, b) => b.c - a.c);
+  const consP = a => perFleet(a, g => ({c: sum(g, "cons"), l: mean(g, "lphr"), k: mean(g, "kmpl")}));   // fleet order (user 17-12-2026)
   const consO = cp => cp.length ? nCombo(cp.map(r => r.fleet), cp.map(r => r.c), "Litres", NV.blue, cp.map(r => r.l), "l/hr", "",
     hmv ? cp.map(r => r.k) : null, "km/L") : null;
   const cp = consP(R.fuel);
@@ -2232,7 +2235,7 @@ function buildNew(){
       : nEmpty(`Fuel used by each ${esc(t)}`, t === BOWSER ? "The diesel bowser fills the other fleets, so its fuel is not counted here." : "No fuel consumption without remarks in these days."),
     cp.length ? nSide("Fuel used", R.fuel, "cons", NV.blue, false) : "");
   // 2. Utilization
-  const up = perFleet(R.util, g => ({u: 100 * mean(g, "util"), e: sum(g, "hours")})).sort((a, b) => b.u - a.u);
+  const up = perFleet(R.util, g => ({u: 100 * mean(g, "util"), e: sum(g, "hours")}));                    // fleet order
   h += nSection(++n, "Utilization", `How busy each fleet was. <span class="dot" style="background:${NV.green}"></span>70% or more &nbsp;<span class="dot" style="background:${NV.amber}"></span>40–70% &nbsp;<span class="dot" style="background:${NV.red}"></span>under 40%`,
     up.length ? nCard(`Utilization of each ${esc(t)}`, "Bars: utilization. Line: engine hours.", nCombo(up.map(r => r.fleet), up.map(r => r.u), "Utilization", utilColour, up.map(r => r.e), "Engine hours", "%"))
       : nEmpty(`Utilization of each ${esc(t)}`, "No fleet was utilized in these days."),
