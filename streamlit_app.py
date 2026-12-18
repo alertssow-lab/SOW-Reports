@@ -294,19 +294,61 @@ def _optional_values(sheet_id, tabs):
 DROP_PROBLEM = {}
 
 
-def _core_values(sheet_id):
+def _google_error(r, what):
+    """A short, readable reason for a failed Google call (shown on the page)."""
+    try:
+        msg = r.json().get("error", {}).get("message", "")
+    except Exception:
+        msg = r.text[:200]
+    why = {403: "no access - this Google login cannot open it (share it with the account in the Secrets, or check the login)",
+           404: "not found - wrong sheet id, or the sheet was deleted",
+           401: "the Google login in the Secrets has expired - make the Secrets again (MAKE_STREAMLIT_SECRETS.bat)",
+           400: "bad request"}.get(r.status_code, f"HTTP {r.status_code}")
+    print(f"GOOGLE {what}: {r.status_code} {msg}", flush=True)
+    return RuntimeError(f"{what}: {why}. Google says: {msg[:160]}")
+
+
+def _tab_names(sheet_id):
     s = google_session()
-    url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values:batchGet"
-    params = {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER"}
-    out = []
-    for ranges in (["'fuel consumption'!A:Z", "utlization!A:Z", "tips!A:Z"], ["'fuel consumption'!A:Z", "utlization!A:Z"]):
-        r = s.get(url, params={**params, "ranges": ranges})
-        if r.status_code == 400 and "Unable to parse range" in r.text and len(ranges) == 3:
-            continue                                    # no tips tab on this site
-        r.raise_for_status()
-        out = [v.get("values", []) for v in r.json().get("valueRanges", [])]
-        break
-    return out + [[]] * (3 - len(out))
+    r = s.get(f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}", params={"fields": "sheets.properties.title"})
+    if r.status_code != 200:
+        raise _google_error(r, f"sheet {sheet_id}")
+    return [x["properties"]["title"] for x in r.json().get("sheets", [])]
+
+
+def _pick_tab(names, *words):
+    """The tab whose name is the wanted one, ignoring case and spaces (e.g. 'Fuel Consumption',
+    'Utilization' / 'utlization'); None if there is none."""
+    n = lambda t: "".join(ch for ch in t.lower() if ch.isalnum())
+    for w in words:
+        hit = next((t for t in names if n(t) == n(w)), None)
+        if hit:
+            return hit
+    for w in words:
+        hit = next((t for t in names if n(w) in n(t)), None)
+        if hit:
+            return hit
+    return None
+
+
+def _core_values(sheet_id):
+    """[fuel consumption, utlization, tips] values of a fuel utilization sheet; a tab the sheet
+    does not have is empty (18-12-2026: the new sheets may name their tabs a little differently)."""
+    names = _tab_names(sheet_id)
+    tabs = [_pick_tab(names, "fuel consumption", "fuelconsumption", "consumption"),
+            _pick_tab(names, "utlization", "utilization", "utilisation"),
+            _pick_tab(names, "tips", "trips")]
+    want = [t for t in tabs if t]
+    if not want:
+        print(f"SHEET {sheet_id}: no fuel consumption / utlization / tips tab - it has {names}", flush=True)
+        return [[], [], []]
+    r = google_session().get(f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values:batchGet",
+                             params={"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER",
+                                     "ranges": [f"'{t.replace(chr(39), chr(39) * 2)}'!A:Z" for t in want]})
+    if r.status_code != 200:
+        raise _google_error(r, f"sheet {sheet_id}")
+    got = dict(zip(want, [v.get("values", []) for v in r.json().get("valueRanges", [])]))
+    return [got.get(t, []) if t else [] for t in tabs]
 
 
 # ---- month sheets (user 17-12-2026): early each month the automation MOVES the finished month's rows
@@ -508,7 +550,7 @@ def report_page():
         with st.spinner("Reading the sheet ..."):
             d = site_data(pick)
     except Exception as e:
-        st.error(f"The data could not be read just now. Please try Refresh. ({type(e).__name__})")
+        st.error(f"The data could not be read just now. Please try Refresh. ({type(e).__name__}: {str(e)[:300]})")
         print("read failed:", pick, e, flush=True)
         return
     data = {**d, "site": pick, "sites": [{"key": pick, "name": SITE_NAMES.get(pick, pick)}], "staff": False,
