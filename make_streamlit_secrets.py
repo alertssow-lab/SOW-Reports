@@ -15,7 +15,13 @@ client = json.loads((folder / "gsheet_oauth_client.json").read_text())
 client = client.get("installed") or client.get("web") or client
 token = json.loads((folder / "gsheet_token.json").read_text())
 reg = json.loads((folder / "gsheet_sites.json").read_text())
-sheets = reg.get("sheets", reg)
+sheets = dict(reg.get("sheets", reg))
+try:                                    # the sheets pinned in config.py (GSHEETS) win, as in the automation
+    sys.path.insert(0, str(folder))
+    import config as _cfg
+    sheets.update({k: v for k, v in getattr(_cfg, "GSHEETS", {}).items() if isinstance(v, str) and v})
+except Exception as e:
+    print(f"# (config.py not read: {e})", file=sys.stderr)
 q = lambda s: json.dumps(str(s))
 lines = ["[google]",
          f"client_id = {q(token.get('client_id') or client['client_id'])}",
