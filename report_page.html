@@ -256,8 +256,11 @@ html,body{overflow:hidden}
 .fd-l{font-size:24px;font-weight:800;color:#d92d20;text-align:right;white-space:nowrap;line-height:1.1}
 .fd-card.pump .fd-l{color:#b54708}
 .fd-l small{display:block;font-size:11.5px;font-weight:700;color:var(--ink-3)}
-.sat-thumb{position:relative;display:block;width:132px;height:84px;margin:8px 0 0 auto;padding:0;border:1px solid var(--line);
-  border-radius:8px;overflow:hidden;cursor:zoom-in;background:#2b3a2e}
+/* the card: name | litres on top; Time / Tank | a square satellite picture below (user 21-12-2026) */
+.fd-body{display:flex;align-items:flex-end;gap:12px}
+.fd-body ul{flex:1;min-width:0}
+.sat-thumb{position:relative;flex:none;display:block;width:76px;height:76px;margin:8px 0 0;padding:0;border:1px solid var(--line);
+  border-radius:10px;overflow:hidden;cursor:zoom-in;background:#2b3a2e}
 .sat-thumb img,.sat-view img{position:absolute;width:256px;height:256px;max-width:none}
 .sat-pin{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-14px 0 0 -7px;background:#d92d20;border:2px solid #fff;
   border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.5)}
@@ -1009,9 +1012,10 @@ function dropSection(n){
       ? ` · <a href="https://www.google.com/maps?q=${encodeURIComponent(r.location.replace(/\s+/g, ""))}" target="_blank" rel="noopener">map</a>` : "";
     h += `<div class="fd-card" ${opt ? `data-fd="${id}" tabindex="0" role="button" aria-expanded="false"` : ""}>
       <div class="fd-top"><div><b>${esc(r.fleet)}</b><span>${esc(r.type)}${r.area ? " · " + esc(r.area) : ""}</span></div>
-      <div class="fd-l">${fmtN(r.drop, 0)} L<small>fuel drop</small>${map ? satThumb(r.location, r.fleet + " · " + r.time) : ""}</div></div>
-      <ul><li><i>Time</i>${esc(r.time)}${r.ign ? ` · ignition ${esc(r.ign.toLowerCase())}` : ""}${map}</li>
+      <div class="fd-l">${fmtN(r.drop, 0)} L<small>fuel drop</small></div></div>
+      <div class="fd-body"><ul><li><i>Time</i>${esc(r.time)}${r.ign ? ` · ignition ${esc(r.ign.toLowerCase())}` : ""}${map}</li>
       ${r.before != null && r.after != null ? `<li><i>Tank</i>${fmtN(r.before, 0)} L → ${fmtN(r.after, 0)} L</li>` : `<li><i>Graph</i>not read for this drop</li>`}</ul>
+      ${map ? satThumb(r.location, r.fleet + " · " + r.time) : ""}</div>
       ${opt ? `<div class="fd-chart wf" id="${id}" hidden></div>` : ""}</div>`;
   }
   return h + `</div></section>`;
@@ -1280,7 +1284,7 @@ function satThumb(loc, title){
   const p = satParse(loc);
   if (!p) return "";
   return `<button type="button" class="sat-thumb" data-sat="${esc(p.join(","))}" data-sat-title="${esc(title || "")}" title="Satellite view - click to enlarge">`
-    + satTiles(p[0], p[1], 16, 132, 84) + `<span class="sat-pin"></span></button>`;
+    + satTiles(p[0], p[1], 16, 76, 76) + `<span class="sat-pin"></span></button>`;
 }
 function satOpen(loc, title, from){
   const p = satParse(loc);
