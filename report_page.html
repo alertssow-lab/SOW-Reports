@@ -265,6 +265,18 @@ html,body{overflow:hidden}
 .sat-pin{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-14px 0 0 -7px;background:#d92d20;border:2px solid #fff;
   border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .sat-pin.big{width:22px;height:22px;margin:-22px 0 0 -11px}
+.sat-dot{position:absolute;width:9px;height:9px;margin:-5px 0 0 -5px;border-radius:50%;background:#d92d20;border:1.5px solid #fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.sat-num{position:absolute;min-width:22px;height:22px;margin:-11px 0 0 -11px;padding:0 4px;border-radius:11px;background:#d92d20;
+  border:2px solid #fff;color:#fff;font:700 12px/18px system-ui,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.55)}
+.sat-num.inline{position:static;display:inline-block;margin:0 8px 0 0;vertical-align:middle;box-shadow:none}
+.sat-tag{position:absolute;white-space:nowrap;background:rgba(16,24,40,.82);color:#fff;font:600 11.5px/1 system-ui,sans-serif;
+  padding:4px 6px;border-radius:6px}
+.sat-list{list-style:none;margin:0;padding:8px 14px 2px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));
+  gap:6px 16px;font-size:12.5px;color:var(--ink-2,#444)}
+.sat-list li{display:flex;align-items:flex-start}
+.sat-more{position:absolute;right:4px;bottom:4px;background:rgba(16,24,40,.75);color:#fff;font-size:11px;font-weight:700;
+  padding:1px 6px;border-radius:9px}
 .sat-modal{position:absolute;left:0;top:0;width:100%;z-index:1000;background:rgba(10,15,30,.72);display:flex;justify-content:center;align-items:flex-start}
 .sat-big{background:var(--card,#fff);border-radius:12px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.4)}
 .sat-head{display:flex;align-items:center;gap:14px;padding:10px 14px;font-size:14px}
@@ -936,11 +948,16 @@ function dropTotals(rows){
     const id = "c" + Math.random().toString(36).slice(2, 9);
     FD_OPTS[id] = fdDays(days.map(short), [{name: "Fuel drop", colour: "#d92d20", labels: true,
       values: days.map(d => sum(f.rs.filter(r => r.date === d), "drop"))}]);
+    // the satellite picture: where the biggest drop was; the big view pins every drop (user 21-12-2026)
+    const placed = f.rs.filter(r => satParse(r.location)).sort((a, b) => (b.drop || 0) - (a.drop || 0));
+    const sat = placed.length ? satThumb(placed[0].location, f.fleet + (placed.length > 1 ? ` · ${placed.length} drops` : ` · ${short(placed[0].date)} ${placed[0].time || ""}`),
+      placed.slice().sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")))   // pins / list in date order
+        .map(r => [r.location, `${short(r.date)} ${r.time || ""} · ${fmtN(r.drop, 0)} L`])) : "";
     return `<div class="fd-card" data-fd="${id}" tabindex="0" role="button" aria-expanded="false">
       <div class="fd-top"><div><b>${esc(f.fleet)}</b><span>${esc(f.type)}</span></div>
       <div class="fd-l">${fmtN(f.total, 0)} L<small>fuel drop</small></div></div>
-      <ul><li><i>Drops</i>${f.rs.length} time${f.rs.length > 1 ? "s" : ""} · ${dayList(f.rs.map(r => r.date))}</li>
-      <li><i>Max</i>${fmtN(Math.max(...f.rs.map(r => r.drop || 0)), 0)} L</li></ul>
+      <div class="fd-body"><ul><li><i>Drops</i>${f.rs.length} time${f.rs.length > 1 ? "s" : ""} · ${dayList(f.rs.map(r => r.date))}</li>
+      <li><i>Max</i>${fmtN(Math.max(...f.rs.map(r => r.drop || 0)), 0)} L</li></ul>${sat}</div>
       <div class="fd-chart wf" id="${id}" hidden></div></div>`;
   }).join("");
 }
@@ -1280,15 +1297,64 @@ function satParse(loc){
   const m = String(loc || "").replace(/\s+/g, "").match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
   return m ? [+m[1], +m[2]] : null;
 }
-function satThumb(loc, title){
+function satThumb(loc, title, all){
   const p = satParse(loc);
   if (!p) return "";
-  return `<button type="button" class="sat-thumb" data-sat="${esc(p.join(","))}" data-sat-title="${esc(title || "")}" title="Satellite view - click to enlarge">`
-    + satTiles(p[0], p[1], 16, 76, 76) + `<span class="sat-pin"></span></button>`;
+  // all: [[location, label], ...] - every place to pin in the big view (weekly / monthly: each drop)
+  const pts = (all || []).filter(a => satParse(a[0]));
+  const more = pts.length > 1 ? `<span class="sat-more">+${pts.length - 1}</span>` : "";
+  return `<button type="button" class="sat-thumb" data-sat="${esc(p.join(","))}" data-sat-title="${esc(title || "")}"`
+    + (pts.length ? ` data-sat-all="${esc(JSON.stringify(pts))}"` : "") + ` title="Satellite view - click to enlarge">`
+    + (pts.length > 1 ? satDots(pts.map(a => satParse(a[0])), 76, 76) : satTiles(p[0], p[1], 16, 76, 76) + `<span class="sat-pin"></span>`)
+    + `${more}</button>`;
 }
-function satOpen(loc, title, from){
+// the zoom (<= 17) at which all points fit in w x h, and their middle
+function satFit(pts, w, h, margin = 80, zmax = 17){
+  const wx = lng => (lng + 180) / 360, wy = lat => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2; };
+  const xs = pts.map(p => wx(p[1])), ys = pts.map(p => wy(p[0]));
+  const dx = Math.max(...xs) - Math.min(...xs), dy = Math.max(...ys) - Math.min(...ys);
+  let z = zmax;
+  while (z > 3 && (dx * 256 * 2 ** z > w - margin || dy * 256 * 2 ** z > h - margin)) z--;
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+  const lng = cx * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * cy))) * 180 / Math.PI;
+  return {z, lat, lng, px: p => [(wx(p[1]) - cx) * 256 * 2 ** z + w / 2, (wy(p[0]) - cy) * 256 * 2 ** z + h / 2]};
+}
+// the small picture with several drops: all of them as red dots (user 21-12-2026)
+function satDots(pts, w, h){
+  const f = satFit(pts, w, h, 18, 16);
+  return satTiles(f.lat, f.lng, f.z, w, h) + pts.map(q => {
+    const [x, y] = f.px(q);
+    return `<span class="sat-dot" style="left:${Math.round(x)}px;top:${Math.round(y)}px"></span>`;
+  }).join("");
+}
+// drops at (about) the same spot share one pin: [[point, [labels...]], ...] in the given order
+function satGroup(pts){
+  const out = [];
+  for (const [q, label] of pts){
+    const g = out.find(o => Math.abs(o[0][0] - q[0]) < 2e-4 && Math.abs(o[0][1] - q[1]) < 2e-4);
+    if (g) g[1].push(label); else out.push([q, [label]]);
+  }
+  return out;
+}
+// the big view: numbered pins with their dates beside them (and a numbered list under the map)
+function satView(p, pts, w, h){
+  if (pts.length < 2) return satTiles(p[0], p[1], 17, w, h) + `<span class="sat-pin big"></span>`;
+  const groups = satGroup(pts), f = satFit(groups.map(g => g[0]), w, h, 140);
+  return satTiles(f.lat, f.lng, f.z, w, h) + groups.map(([q, labels], i) => {
+    const [x, y] = f.px(q), dates = [...new Set(labels.map(l => String(l).split(" ")[0]))].join(", ");
+    return `<span class="sat-num" style="left:${Math.round(x)}px;top:${Math.round(y)}px">${i + 1}</span>`
+      + `<span class="sat-tag" style="left:${Math.round(x) + 14}px;top:${Math.round(y) - 26}px">${esc(dates)}</span>`;
+  }).join("");
+}
+function satList(pts){
+  if (pts.length < 2) return "";
+  return `<ol class="sat-list">` + satGroup(pts).map(([q, labels], i) =>
+    `<li><span class="sat-num inline">${i + 1}</span>${labels.map(l => esc(l)).join("<br>")}</li>`).join("") + `</ol>`;
+}
+function satOpen(loc, title, from, all){
   const p = satParse(loc);
   if (!p) return;
+  const pts = (all || []).map(a => [satParse(a[0]), a[1]]).filter(a => a[0]);
   // The dashboard is one tall frame in Streamlit, so the big view opens next to the picture that was
   // clicked (not in the middle of the frame, which can be far off screen).
   let viewH = 0;
@@ -1300,8 +1366,9 @@ function satOpen(loc, title, from){
   box.innerHTML = `<div class="sat-big" style="width:${w}px"><div class="sat-head"><b>${esc(title || "")}</b>`
     + `<a href="https://www.google.com/maps?q=${encodeURIComponent(p.join(","))}" target="_blank" rel="noopener">Open in Google Maps</a>`
     + `<button type="button" class="sat-x" aria-label="Close">✕</button></div>`
-    + `<div class="sat-view" style="width:${w}px;height:${h}px">${satTiles(p[0], p[1], 17, w, h)}<span class="sat-pin big"></span></div>`
-    + `<div class="sat-cr">Imagery © Esri, Maxar, Earthstar Geographics · ${p[0].toFixed(5)}, ${p[1].toFixed(5)}</div></div>`;
+    + `<div class="sat-view" style="width:${w}px;height:${h}px">${satView(p, pts, w, h)}</div>${satList(pts)}`
+    + `<div class="sat-cr">Imagery © Esri, Maxar, Earthstar Geographics · `
+    + (pts.length > 1 ? `${pts.length} drops at ${satGroup(pts).length} place${satGroup(pts).length > 1 ? "s" : ""}` : `${p[0].toFixed(5)}, ${p[1].toFixed(5)}`) + `</div></div>`;
   const top = from ? Math.max(10, from.getBoundingClientRect().top + window.scrollY - h / 2) : window.scrollY + 20;
   box.style.height = Math.max(document.documentElement.scrollHeight, top + h + 120) + "px";
   box.firstChild.style.marginTop = top + "px";
@@ -1313,7 +1380,9 @@ document.addEventListener("click", e => {
   const t = e.target.closest(".sat-thumb");
   if (!t) return;
   e.preventDefault(); e.stopPropagation();                       // not the card's own click (its graph)
-  satOpen(t.dataset.sat, t.dataset.satTitle, t);
+  let all = null;
+  try { all = t.dataset.satAll ? JSON.parse(t.dataset.satAll) : null; } catch (err) {}
+  satOpen(t.dataset.sat, t.dataset.satTitle, t, all);
 }, true);
 
 // offline list order: newly offline first, then by date (last message / offline since), newest first
