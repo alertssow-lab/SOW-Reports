@@ -2671,6 +2671,10 @@ function downloadLiveReport(){
   const data = {fuel: DATA.fuel.filter(inP), util: DATA.util.filter(inP), tips: (DATA.tips || []).filter(inP),
     drop: (DATA.drop || []).filter(inP), overspeed: (DATA.overspeed || []).filter(inP),
     overstop: hasStops() ? DATA.overstop.filter(inP) : null,
+    // the Alerts Report too (user 23-12-2026: the downloaded page said "No alert reports"): the days
+    // of the report and the day before (for "new since yesterday"); the Fleets list whole
+    alerts: DATA.alerts ? {...DATA.alerts, tabs: Object.fromEntries(Object.entries(DATA.alerts.tabs || {}).map(([t, rs]) =>
+      [t, t === "Fleets" ? rs : rs.filter(r => { const d = String(r._Date || "").slice(0, 10); return d >= isoAdd(s, -1) && d <= e; })]))} : null,
     site, sites: (DATA.sites || []).filter(x => x.key === site), staff: false, error: null, site_errors: {},
     waiting: [], waiting_why: {}, read_at: DATA.read_at || ""};
   const pressed = document.querySelector('#kind button[aria-pressed="true"]');
