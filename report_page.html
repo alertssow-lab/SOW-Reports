@@ -1127,7 +1127,25 @@ function ovRows(){
   return (DATA.overspeed || []).filter(r => r.site === site && r.date >= s0 && r.date <= e0)
     .map(r => { const h = +r.start.slice(11, 13) + +r.start.slice(14, 16) / 60, rel = (h - dayStart + 24) % 24;
                 return {...r, shift: rel < 12 ? "D" : "N", km: ovKm(r)}; })
-    .filter(r => !sh || r.shift === sh);
+    .filter(r => (!sh || r.shift === sh) && ovAreaOk(r));
+}
+// MSL: the "All groups" box (AGRO / ADMIN / H&H Ops) also chooses the overspeed fleets and cards.
+// Overspeed rows have no area, so a fleet's group comes from its fuel / utilization rows
+// ("Area Of Operation Master"), else from the alerts' fleet list (user 24-12-2026).
+function ovAreaOk(r){
+  const a = curArea(); if (!a) return true;
+  const site = siteKey(), key = f => aooNorm(String(f || "").split(" - ")[0]);
+  if (!ovAreaOk.m || ovAreaOk.site !== site || ovAreaOk.src !== DATA){
+    const m = new Map();
+    [...(DATA.fuel || []), ...(DATA.util || [])].filter(x => x.site === site && x.area).forEach(x => {
+      for (const k of [aooNorm(x.fleet), key(x.fleet)]) if (k && !m.has(k)) m.set(k, groupOf(x.area)); });
+    const al = (DATA.alerts || {}).fleets || [];
+    al.forEach(x => { const g = groupOf(x["Area Of Operation"] || x.Area || x.Group || "");
+      for (const k of [aooNorm(x.Fleet), key(x.Fleet)]) if (k && g && !m.has(k)) m.set(k, g); });
+    Object.assign(ovAreaOk, {m, site, src: DATA});
+  }
+  const g = ovAreaOk.m.get(aooNorm(r.fleet)) || ovAreaOk.m.get(key(r.fleet));
+  return g === a;
 }
 // The portal sometimes gives an odometer glitch as the distance (e.g. -13,416 km for a few minutes).
 // A distance below 0, or more than the fleet could drive in that time at its max speed (+50%, +1 km),
