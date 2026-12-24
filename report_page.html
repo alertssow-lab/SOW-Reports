@@ -1126,8 +1126,18 @@ function ovRows(){
   const dayStart = twoShifts() ? 7.5 : 0;
   return (DATA.overspeed || []).filter(r => r.site === site && r.date >= s0 && r.date <= e0)
     .map(r => { const h = +r.start.slice(11, 13) + +r.start.slice(14, 16) / 60, rel = (h - dayStart + 24) % 24;
-                return {...r, shift: rel < 12 ? "D" : "N"}; })
+                return {...r, shift: rel < 12 ? "D" : "N", km: ovKm(r)}; })
     .filter(r => !sh || r.shift === sh);
+}
+// The portal sometimes gives an odometer glitch as the distance (e.g. -13,416 km for a few minutes).
+// A distance below 0, or more than the fleet could drive in that time at its max speed (+50%, +1 km),
+// is left out (shown empty, not added to the totals) (user 24-12-2026).
+function ovKm(r){
+  const km = r.km == null || r.km === "" ? null : Number(r.km);
+  if (km == null || !isFinite(km) || km < 0) return null;
+  const m = Number(r.minutes), v = Number(r.max);
+  if (isFinite(m) && m > 0 && isFinite(v) && v > 0 && km > v * m / 60 * 1.5 + 1) return null;
+  return km;
 }
 // ================================================================ Overstoppage (user 11-12-2026)
 // Only KIMIN and HEMM have the portal's Over Stoppage Report (DATA.overstop is null elsewhere).
