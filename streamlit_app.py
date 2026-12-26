@@ -550,7 +550,13 @@ def report_page():
         with st.spinner("Reading the sheet ..."):
             d = site_data(pick)
     except Exception as e:
-        st.error(f"The data could not be read just now. Please try Refresh. ({type(e).__name__}: {str(e)[:300]})")
+        if "invalid_grant" in str(e) or type(e).__name__ == "RefreshError":
+            # the Google login in the Secrets expired or was revoked (user 26-12-2026)
+            st.error("The Google login of the dashboard has expired. On the automation PC run "
+                     "LOGIN_GOOGLE.bat (choose itechscoutlabs@gmail.com), then MAKE_STREAMLIT_SECRETS.bat, and paste the text it opens "
+                     "into Streamlit > Settings > Secrets and save.")
+        else:
+            st.error(f"The data could not be read just now. Please try Refresh. ({type(e).__name__}: {str(e)[:300]})")
         print("read failed:", pick, e, flush=True)
         return
     data = {**d, "site": pick, "sites": [{"key": pick, "name": SITE_NAMES.get(pick, pick)}], "staff": False,
