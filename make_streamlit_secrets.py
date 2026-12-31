@@ -57,6 +57,33 @@ def _drive_lookup(names):
         return {}
 
 
+def _login_check():
+    """Is the Google login in gsheet_token.json alive, and whose is it? (user 26-12-2026)
+    -> (email or None, error text or None)"""
+    try:
+        from google.auth.transport.requests import AuthorizedSession
+        from google.oauth2.credentials import Credentials
+        cr = Credentials(None, refresh_token=token["refresh_token"], token_uri=token.get("token_uri", "https://oauth2.googleapis.com/token"),
+                         client_id=token.get("client_id") or client["client_id"],
+                         client_secret=token.get("client_secret") or client["client_secret"])
+        r = AuthorizedSession(cr).get("https://www.googleapis.com/drive/v3/about", params={"fields": "user(emailAddress)"})
+        return (r.json().get("user", {}).get("emailAddress") if r.ok else None), (None if r.ok else f"HTTP {r.status_code}")
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e}"
+
+
+_who, _err = _login_check()
+if _err and ("invalid_grant" in _err or "RefreshError" in _err):
+    print("STOPPED: the Google login in gsheet_token.json has expired or was revoked.\n"
+          "Delete gsheet_token.json, run LOGIN_GOOGLE.bat (choose itechscoutlabs@gmail.com), then run this again.")
+    sys.exit(1)
+if _who and _who.lower() != "itechscoutlabs@gmail.com":
+    print(f"STOPPED: gsheet_token.json is the login of {_who}, not itechscoutlabs@gmail.com.\n"
+          "Delete gsheet_token.json, run LOGIN_GOOGLE.bat (choose itechscoutlabs@gmail.com), then run this again.")
+    sys.exit(1)
+if _who:
+    print(f"# Google login checked: {_who} (working)")
+
 for _key, _suffix in (("overspeed", "Overspeed"), ("alerts", "Alerts"), ("overstoppage", "Overstoppage"),
                       ("fuel_drop", "Fuel Drop")):
     _have = dict(reg.get(_key) or {})

@@ -182,13 +182,20 @@ def _own_sheets_in_drive(suffix):
     return out
 
 
-@st.cache_resource
 def google_session():
+    """The Google login from the Secrets. Cached per refresh token, so new Secrets are used at once
+    (no app reboot needed) (user 26-12-2026)."""
+    g = st.secrets["google"]
+    return _google_session(g["refresh_token"], g["client_id"], g["client_secret"],
+                           g.get("token_uri", "https://oauth2.googleapis.com/token"))
+
+
+@st.cache_resource(max_entries=2)
+def _google_session(refresh_token, client_id, client_secret, token_uri):
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import AuthorizedSession
-    g = st.secrets["google"]
-    creds = Credentials(None, refresh_token=g["refresh_token"], token_uri=g.get("token_uri", "https://oauth2.googleapis.com/token"),
-                        client_id=g["client_id"], client_secret=g["client_secret"], scopes=SCOPES)
+    creds = Credentials(None, refresh_token=refresh_token, token_uri=token_uri,
+                        client_id=client_id, client_secret=client_secret, scopes=SCOPES)
     return AuthorizedSession(creds)
 
 
@@ -551,10 +558,12 @@ def report_page():
             d = site_data(pick)
     except Exception as e:
         if "invalid_grant" in str(e) or type(e).__name__ == "RefreshError":
+            _google_session.clear()                     # the next Refresh tries the Secrets again
+            st.cache_data.clear()
             # the Google login in the Secrets expired or was revoked (user 26-12-2026)
             st.error("The Google login of the dashboard has expired. On the automation PC run "
                      "LOGIN_GOOGLE.bat (choose itechscoutlabs@gmail.com), then MAKE_STREAMLIT_SECRETS.bat, and paste the text it opens "
-                     "into Streamlit > Settings > Secrets and save.")
+                     "into Streamlit > Settings > Secrets and save. Then press Refresh here.")
         else:
             st.error(f"The data could not be read just now. Please try Refresh. ({type(e).__name__}: {str(e)[:300]})")
         print("read failed:", pick, e, flush=True)
